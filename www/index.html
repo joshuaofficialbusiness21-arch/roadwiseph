@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1c2026">
+<title>RoadWise PH</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="RoadWise PH">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="map" aria-label="Map"></div>
+
+<header class="bar">
+  <form id="searchForm" class="search" role="search">
+    <label for="q" class="sr">Search destination</label>
+    <input id="q" type="search" placeholder="Where to?" autocomplete="off" enterkeyhint="search">
+    <button class="ib" type="submit" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></button>
+  </form>
+  <ul id="results" class="results" hidden></ul>
+  <div id="net" class="net" hidden></div>
+  <div id="sampleNote" class="samplenote" hidden>Test hazards are on. They are not real road conditions. Turn them off in Settings.</div>
+</header>
+
+<div id="turn" class="turn" hidden aria-live="polite"></div>
+<div id="alert" class="alert" role="alert" hidden></div>
+
+<div class="fabs">
+  <button class="fab" id="locBtn" aria-label="Show my location"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+  <button class="fab" id="legendBtn" aria-label="Map legend" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
+  <button class="fab rep" id="repBtn" aria-label="Report a road condition here"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 22 20H2Z"/><path d="M12 10v4M12 17v.5"/></svg></button>
+</div>
+
+<div id="legend" class="legend" hidden>
+  <b>Map legend</b>
+  <ul>
+    <li><i class="sw" style="--c:#d42020"></i><span><b>Red</b> confirmed road closure for your vehicle</span></li>
+    <li><i class="sw" style="--c:#e0620b"></i><span><b>Orange</b> construction, lane closure or partial obstruction</span></li>
+    <li><i class="sw" style="--c:#1d5ad1"></i><span><b>Blue</b> reported traffic incident</span></li>
+    <li><i class="sw" style="--c:#7537d6"></i><span><b>Purple</b> flooding or water hazard</span></li>
+    <li><i class="sw" style="--c:#e2b100"></i><span><b>Yellow</b> general road warning</span></li>
+    <li><i class="sw" style="--c:#12843c"></i><span><b>Green</b> verified passable by an official source</span></li>
+    <li><i class="sw dash"></i><span>Dashed edge: single or conflicting report, not verified</span></li>
+    <li><i class="sw rt"></i><span>Your route</span></li>
+  </ul>
+  <p class="sm">Traffic congestion is never shown as a closure. Expired reports are hidden.</p>
+</div>
+
+<section class="sheet" id="sheet" aria-label="Panel">
+  <button class="grab" id="grab" aria-label="Expand or collapse panel" aria-expanded="true"><i></i></button>
+  <div class="tabs" role="tablist">
+    <button role="tab" id="t-route" aria-controls="p-route" aria-selected="true">Route</button>
+    <button role="tab" id="t-cond" aria-controls="p-cond" aria-selected="false" tabindex="-1">Conditions <span class="cnt" id="cnt">0</span></button>
+    <button role="tab" id="t-rep" aria-controls="p-rep" aria-selected="false" tabindex="-1">Report</button>
+    <button role="tab" id="t-set" aria-controls="p-set" aria-selected="false" tabindex="-1">Settings</button>
+  </div>
+
+  <div class="tp" role="tabpanel" id="p-route" aria-labelledby="t-route">
+    <div class="pts">
+      <div><span class="dot a"></span><span id="fromTxt">Start: my location</span></div>
+      <div><span class="dot b"></span><span id="toTxt">Destination: search or tap the map</span></div>
+    </div>
+    <label for="veh">Vehicle</label>
+    <select id="veh"></select>
+    <div class="btns">
+      <button class="btn pri" id="goBtn" disabled>Start navigation</button>
+      <button class="btn" id="stopBtn" hidden>End</button>
+      <label class="toggle"><input type="checkbox" id="simChk"> Simulate drive</label>
+    </div>
+    <div id="rsum"></div>
+    <div id="rlog"></div>
+  </div>
+
+  <div class="tp" role="tabpanel" id="p-cond" aria-labelledby="t-cond" hidden>
+    <div class="chips" id="chips"></div>
+    <ul id="clist" class="clist"></ul>
+  </div>
+
+  <div class="tp" role="tabpanel" id="p-rep" aria-labelledby="t-rep" hidden>
+    <form id="rform" novalidate>
+      <p class="sm" id="locTxt">Location: tap the map and choose "Report here", or use your GPS.</p>
+      <div class="btns"><button type="button" class="btn" id="gpsBtn">Use my GPS location</button></div>
+      <label for="cat">Category *</label>
+      <select id="cat">
+        <option value="">Choose a category</option>
+        <option value="closed">Road closed</option><option value="construction">Construction</option><option value="flood">Flooding</option>
+        <option value="accident">Accident</option><option value="obstruction">Road obstruction</option><option value="lane">Lane closure</option>
+        <option value="restriction">Temporary restriction</option><option value="correction">Incorrect road information</option>
+      </select>
+      <div id="depthWrap" hidden><label for="depth">Water depth (your estimate)</label>
+        <select id="depth"><option value="">Not sure</option><option>Ankle-deep (~10 cm)</option><option>Gutter-deep (~20 cm)</option><option>Knee-deep (~45 cm)</option><option>Waist-deep or more</option></select></div>
+      <div id="vehWrap" hidden><label>Vehicles restricted</label><div id="vehChecks" class="btns"></div></div>
+      <label for="desc">Description</label>
+      <textarea id="desc" maxlength="400" placeholder="What did you see? Which lanes or direction?"></textarea>
+      <label for="photo">Photos (optional)</label>
+      <input type="file" id="photo" accept="image/*" multiple>
+      <div class="photos" id="photoPrev"></div>
+      <label class="toggle"><input type="checkbox" id="anon" checked> Report anonymously</label>
+      <div id="nameWrap" hidden><label for="uname">Name shown on your reports</label><input type="text" id="uname" maxlength="40" autocomplete="nickname"></div>
+      <p class="sm muted" id="anonTxt"></p>
+      <p class="err" id="formErr" role="alert"></p>
+      <button class="btn pri" type="submit" id="repSubmit">Submit report</button>
+    </form>
+    <div id="receipt"></div>
+    <p class="sm muted" id="repNote"></p>
+  </div>
+
+  <div class="tp" role="tabpanel" id="p-set" aria-labelledby="t-set" hidden>
+    <label class="toggle"><input type="checkbox" id="sVoice"> Spoken alerts</label>
+    <label class="toggle"><input type="checkbox" id="sAuto"> Recalculate automatically</label>
+    <label class="toggle"><input type="checkbox" id="sSamples"> Show test hazards (not real)</label>
+    <button class="btn" id="testVoice" type="button">Test voice</button>
+    <h3>Community reports</h3>
+    <p class="sm" id="cloudTxt"></p>
+    <h3>Routing service</h3>
+    <label for="sKey">OpenRouteService API key</label>
+    <input id="sKey" type="text" autocomplete="off" spellcheck="false" placeholder="Paste your key">
+    <p class="sm muted" id="keyNote"></p>
+    <h3>Warning distance</h3>
+    <p class="sm muted">Final warning = (speed × reaction time + braking distance) × road factor + margin, never below the minimum. An advance notice comes earlier.</p>
+    <div class="row">
+      <div><label for="sReact">Reaction time (s)</label><input type="number" id="sReact" min="1" max="5" step="0.1"></div>
+      <div><label for="sDecel">Braking (m/s²)</label><input type="number" id="sDecel" min="2" max="7" step="0.1"></div>
+      <div><label for="sMargin">Safety margin (m)</label><input type="number" id="sMargin" min="0" max="1000" step="10"></div>
+      <div><label for="sMin">Minimum warning (m)</label><input type="number" id="sMin" min="50" max="2000" step="10"></div>
+      <div><label for="sAdv">Advance notice (m)</label><input type="number" id="sAdv" min="300" max="5000" step="100"></div>
+    </div>
+    <table class="adt"><thead><tr><th>Speed</th><th>Highway</th><th>City road</th></tr></thead><tbody id="adTable"></tbody></table>
+    <h3>About the data</h3>
+    <p class="sm">Map data © OpenStreetMap contributors, tiles by OpenFreeMap. Official advisories are copied by RoadWise moderators from posts by DPWH, MMDA, LGUs and other agencies, with a link to each post. No agency feed is connected directly. Reports may be wrong or out of date: always follow road signs and traffic officers.</p>
+    <h3>Privacy</h3>
+    <p class="sm">Your location stays on this phone. It is sent only with a report you submit, or to check that you are near a report you confirm. Places you search for and your routes go to the map services listed in the privacy policy.</p>
+    <div class="btns"><a class="btn" id="privLink" href="#" target="_blank" rel="noopener">Privacy policy</a><button class="btn" id="delBtn" type="button">Delete my data</button></div>
+    <p class="sm" id="delNote" role="status"></p>
+    <p class="sm muted" id="verTxt"></p>
+  </div>
+</section>
+
+<div id="welcome" class="welcome" role="dialog" aria-modal="true" aria-labelledby="wTitle" hidden>
+  <div class="wcard">
+    <h2 id="wTitle">Before you drive</h2>
+    <ul>
+      <li>Set your route before you start. Do not use the phone while driving.</li>
+      <li>Road reports come from other drivers and from agency posts. They can be wrong or out of date.</li>
+      <li>Always follow road signs, traffic officers and local closures, even if the app shows a different route.</li>
+    </ul>
+    <p class="sm">Read how your data is used in the <a id="wPriv" href="#" target="_blank" rel="noopener">privacy policy</a>.</p>
+    <button class="btn pri" id="wOk" type="button">I understand</button>
+  </div>
+</div>
+<div id="live" class="sr" aria-live="assertive"></div>
+<script src="vendor/maplibre-gl.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
