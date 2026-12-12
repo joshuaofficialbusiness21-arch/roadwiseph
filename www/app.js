@@ -373,6 +373,7 @@ async function startNav() {
 // Keep the screen on while navigating: the phone stops sending GPS to a locked screen.
 let wake = null;
 async function keepAwake(on) {
+  if (NATIVE && P.KeepAwake) { P.KeepAwake.set({ on }).catch(() => {}); return; }   // Android app: MainActivity/KeepAwakePlugin
   try {
     if (!on) { if (wake) await wake.release(); wake = null; return; }
     if (navigator.wakeLock && !wake && document.visibilityState === 'visible') { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); }
@@ -761,6 +762,30 @@ $('#sampleNote').hidden = !S.samples;
 /* ---------- start ---------- */
 renderAD(); keyNote(); renderList(); renderRoute(); drawHazards(); renderCloud(); cloudInit();
 // Web version: keep the app's files on the phone so it opens offline. The installed app already has them.
+/* ---------- install from the browser ---------- */
+if (!NATIVE) {
+  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1), android = /Android/.test(ua);
+  const inApp = /FBAN|FBAV|FB_IAB|Messenger|Instagram|Line\/|TikTok|musical_ly|Viber/i.test(ua) || (android && /; wv\)/.test(ua));   // links opened inside Messenger, Facebook and similar cannot install
+  const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  let ask = null;   // Chrome's own install question, when it offers one
+  const draw = force => {
+    const go = $('#instGo'), can = !installed() && (ios || android || !!ask);
+    $('#instSet').hidden = !can; $('#inst').hidden = !can || (S.noInst && !force); if (!can) return;
+    go.hidden = !(ask || (inApp && android)); go.textContent = ask ? 'Install app' : 'Open in Chrome'; go.href = '#';
+    if (inApp && android) go.href = `intent://${location.host}${location.pathname}#Intent;scheme=https;package=com.android.chrome;end`;
+    $('#instP').innerHTML = ask ? 'Free, small, and no app store needed. It opens from your home screen.'
+      : inApp ? (android ? 'You opened this inside another app, which cannot install it. Open it in Chrome first.' : 'You opened this inside another app, which cannot install it. Tap the menu there and choose <b>Open in Safari</b> or <b>Open in browser</b>.')
+      : ios ? 'In Safari, tap the <b>Share</b> button (a square with an up arrow), then <b>Add to Home Screen</b>, then <b>Add</b>.'
+      : 'Tap the browser menu <b>⋮</b>, then <b>Add to Home screen</b> or <b>Install app</b>.';
+  };
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; draw(); });
+  addEventListener('appinstalled', () => { ask = null; $('#inst').hidden = $('#instSet').hidden = true; });
+  $('#instGo').onclick = async e => { if (!ask) return; e.preventDefault(); const a = ask; ask = null; a.prompt(); await a.userChoice.catch(() => {}); draw(); };
+  $('#instNo').onclick = () => { S.noInst = true; saveS(); draw(); };
+  $('#instOpen').onclick = () => { draw(true); $('#t-route').click(); };
+  draw();
+}
+
 if (!NATIVE && 'serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
 setInterval(() => { refresh(); if (queue.length) flushQueue(); }, 30000);   // expiry rules and schedules re-checked every 30 s
 if (NATIVE) { if (P.SplashScreen) P.SplashScreen.hide().catch(() => {}); if (P.StatusBar && P.StatusBar.setBackgroundColor) P.StatusBar.setBackgroundColor({ color: '#1c2026' }).catch(() => {}); }

@@ -63,6 +63,11 @@
   </div>
 
   <div class="tp" role="tabpanel" id="p-route" aria-labelledby="t-route">
+    <section id="inst" class="inst" aria-labelledby="instT" hidden>
+      <img src="icons/icon-192.png" alt="" width="44" height="44">
+      <div><b id="instT">Install RoadWise PH</b><p class="sm" id="instP"></p>
+        <div class="btns"><a class="btn pri" id="instGo" role="button" href="#" hidden>Install app</a><button class="btn" id="instNo" type="button">Not now</button></div></div>
+    </section>
     <div class="pts">
       <div><span class="dot a"></span><span id="fromTxt">Start: my location</span></div>
       <div><span class="dot b"></span><span id="toTxt">Destination: search or tap the map</span></div>
@@ -117,6 +122,7 @@
     <label class="toggle"><input type="checkbox" id="sAuto"> Recalculate automatically</label>
     <label class="toggle"><input type="checkbox" id="sSamples"> Show test hazards (not real)</label>
     <button class="btn" id="testVoice" type="button">Test voice</button>
+    <div id="instSet" hidden><h3>Install app</h3><p class="sm">Put RoadWise PH on your home screen so it opens like any other app.</p><div class="btns"><button class="btn" id="instOpen" type="button">Show me how</button></div></div>
     <h3>Community reports</h3>
     <p class="sm" id="cloudTxt"></p>
     <h3>Routing service</h3>

@@ -4,7 +4,7 @@
 --bg:#ffffff;--ink:#15181d;--muted:#545b66;--line:#dddbd4;--soft:#f1f0eb;--focus:#1d5ad1;--warnbg:#f4eefe;--badbg:#fdeeee;
 --asphalt:#1c2026;
 --red:#d42020;--orange:#e0620b;--blue:#1d5ad1;--purple:#7537d6;--yellow:#e2b100;--green:#12843c;
---st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom)}
+--st:var(--safe-area-inset-top,env(safe-area-inset-top));--sb:var(--safe-area-inset-bottom,env(safe-area-inset-bottom))}
 @media (prefers-color-scheme:dark){:root{--bg:#171b21;--ink:#eceff3;--muted:#a4acb8;--line:#2d333c;--soft:#222830;--focus:#8fb6ff;--warnbg:#221a33;--badbg:#2c1515}}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;overflow:hidden}
@@ -107,6 +107,11 @@ ol.steps{padding-left:22px;font-size:14px}ol.steps b{display:block}
   .bar,.turn,.alert{left:416px}
   .fabs,.sheet.min~.fabs{bottom:24px}.legend,.sheet.min~.legend{bottom:24px}
 }
+
+/* install card (web version only); out of the way while navigating */
+.inst{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}.inst[hidden]{display:none}
+.inst img{border-radius:10px;flex:none}.inst p{margin:4px 0 8px}.inst .btns{margin:0}.inst .btn[hidden]{display:none}
+.tp:has(#stopBtn:not([hidden])) .inst{display:none}
 
 /* first-run notice */
 .welcome{position:fixed;inset:0;z-index:20;background:rgba(10,12,16,.6);display:grid;place-items:center;padding:16px calc(16px + var(--sb)) 16px}
