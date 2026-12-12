@@ -33,6 +33,7 @@
 <div id="alert" class="alert" role="alert" hidden></div>
 
 <div class="fabs">
+  <button class="fab look" id="lookBtn" hidden><span></span></button>
   <button class="fab" id="locBtn" aria-label="Show my location"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
   <button class="fab" id="legendBtn" aria-label="Map legend" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
   <button class="fab rep" id="repBtn" aria-label="Report a road condition here"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 22 20H2Z"/><path d="M12 10v4M12 17v.5"/></svg></button>
@@ -147,7 +148,7 @@
     </div>
     <table class="adt"><thead><tr><th>Speed</th><th>Highway</th><th>City road</th></tr></thead><tbody id="adTable"></tbody></table>
     <h3>About the data</h3>
-    <p class="sm">Map data © OpenStreetMap contributors, tiles by OpenFreeMap. Official advisories are copied by RoadWise moderators from posts by DPWH, MMDA, LGUs and other agencies, with a link to each post. No agency feed is connected directly. Reports may be wrong or out of date: always follow road signs and traffic officers.</p>
+    <p class="sm">Map data © OpenStreetMap contributors, tiles by OpenFreeMap. Satellite photos by Esri; they may be months or years old, so new roads and closures may not appear in them. Official advisories are copied by RoadWise moderators from posts by DPWH, MMDA, LGUs and other agencies, with a link to each post. No agency feed is connected directly. Reports may be wrong or out of date: always follow road signs and traffic officers.</p>
     <h3>Privacy</h3>
     <p class="sm">Your location and saved places (Home, Work and others) stay on this phone. Your location is sent only with a report you submit, or to check that you are near a report you confirm. Places you search for and your routes go to the map services listed in the privacy policy.</p>
     <div class="btns"><a class="btn" id="privLink" href="#" target="_blank" rel="noopener">Privacy policy</a><a class="btn" href="terms.html">Terms of use</a><button class="btn" id="delBtn" type="button">Delete my data</button></div>

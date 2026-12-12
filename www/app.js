@@ -9,7 +9,8 @@ const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); re
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 
 /* ---------- settings ---------- */
-const S = Object.assign({ voice: true, lang: 'tl', look: 'real', auto: true, samples: !!(window.RW_CONFIG || {}).testData, react: 2.5, decel: 3.4, margin: 150, minWarn: 200, adv: 1500, orsKey: '', veh: 'car' }, load('rw2-settings', {}));
+const S = Object.assign({ voice: true, lang: 'tl', look: 'sat', auto: true, samples: !!(window.RW_CONFIG || {}).testData, react: 2.5, decel: 3.4, margin: 150, minWarn: 200, adv: 1500, orsKey: '', veh: 'car' }, load('rw2-settings', {}));
+if (!S.satSeen) { S.satSeen = true; S.look = 'sat'; }   // satellite photos arrived after some phones had saved the 3D look
 const saveS = () => store('rw2-settings', S);
 
 /* ---------- rules (same as the prototype) ---------- */
@@ -162,7 +163,8 @@ const CFG0 = window.RW_CONFIG || {};
 const map = new maplibregl.Map({ container: 'map', style: 'https://tiles.openfreemap.org/styles/liberty', center: [121.03, 14.59], zoom: 11.6, attributionControl: { compact: true } });
 let mapReady = false, markers = [], meMarker = null;
 const EMPTY = { type: 'FeatureCollection', features: [] };
-map.on('load', () => {
+addEventListener('resize', () => setTimeout(() => map.resize(), 150));   // turning the phone
+map.once('style.load', () => {   // not 'load': that waits for every tile, so on a slow signal the route would stay hidden
   initLook();
   map.addSource('hz', { type: 'geojson', data: EMPTY });
   map.addLayer({ id: 'hz-fill', type: 'fill', source: 'hz', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.22 } });
@@ -181,7 +183,7 @@ map.on('load', () => {
 });
 
 /* ---------- map look: real (3D, natural colours), simple, or satellite photo ---------- */
-const SAT = !!CFG0.satelliteKey, base = new Map();   // base: the style's own colours, to go back to "simple"
+const SAT = !!CFG0.satelliteKey, base = new Map(); let satOff = false, satErr = 0;     // base: the style's own colours, to go back to "simple"
 const REAL = [   // [layer id, paint property, value]: asphalt roads, trees and grass, concrete, water
   [/^background$/, 'background-color', '#d8d3c6'], [/^landuse_residential$/, 'fill-color', '#d3cdbf'], [/^(park|landcover_grass|landuse_cemetery)$/, 'fill-color', '#8fb56a'], [/^landcover_wood$/, 'fill-color', '#5f8f4a'],
   [/^landcover_wood$/, 'fill-opacity', .85], [/^(park|landcover_grass)$/, 'fill-opacity', .9], [/^landcover_wetland$/, 'fill-opacity', .5], [/^landuse_(pitch|track)$/, 'fill-color', '#79a85a'], [/^landcover_sand$/, 'fill-color', '#e3d3a4'],
@@ -193,25 +195,36 @@ const REAL = [   // [layer id, paint property, value]: asphalt roads, trees and 
   [/^building-3d$/, 'fill-extrusion-color', ['case', ['>', ['coalesce', ['get', 'render_height'], 0], 45], ['match', ['%', ['to-number', ['id'], 0], 3], 0, '#9db4c4', 1, '#c4ccd1', '#d9d6cd'],
     ['match', ['%', ['to-number', ['id'], 0], 7], 1, '#b4674a', 2, '#c9cdd0', 3, '#e4dccb', 4, '#9aa5ab', 5, '#c79a72', 6, '#d8c7a8', ['step', ['coalesce', ['get', 'render_height'], 0], '#d9cfbd', 7, '#cfc8ba', 12, '#c3c5c3']]]]
 ];
+let drawn = [];   // the style's own drawn shapes (roads, houses, land), hidden under satellite photos; labels stay
+const names = new Map(), ONPHOTO = { 'text-color': '#ffffff', 'text-halo-color': 'rgba(0,0,0,.85)', 'text-halo-width': 1.6, 'text-halo-blur': 0 };   // place and street names: white with a dark edge on photos
 function initLook() {
+  drawn = map.getStyle().layers.filter(l => l.type !== 'symbol' && l.id !== 'building-3d' && l.id !== 'background' && (l.layout || {}).visibility !== 'none').map(l => l.id);
+  for (const l of map.getStyle().layers) if (l.type === 'symbol' && (l.layout || {})['text-field'] && !/shield/.test(l.id)) names.set(l.id, Object.keys(ONPHOTO).map(p => [p, map.getPaintProperty(l.id, p)]));
   for (const l of map.getStyle().layers) for (const [re, prop] of REAL) if (re.test(l.id)) { const v = map.getPaintProperty(l.id, prop); base.set(l.id + '|' + prop, v); }
   if (SAT) {
-    map.addSource('sat', { type: 'raster', tileSize: 256, maxzoom: 19, tiles: ['https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token=' + encodeURIComponent(CFG0.satelliteKey)], attribution: 'Powered by Esri | Esri, Vantor, Earthstar Geographics, and the GIS User Community' });
+    map.addSource('sat', { type: 'raster', tileSize: 256, maxzoom: 19, tiles: ['https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token=' + encodeURIComponent(CFG0.satelliteKey)], attribution: 'Powered by <a href="https://www.esri.com" target="_blank" rel="noopener">Esri</a> | Esri, Vantor, GeoEye, Earthstar Geographics, CNES/Airbus DS, USDA, USGS, AeroGRID, IGN, and the GIS User Community' });
     map.addLayer({ id: 'sat', type: 'raster', source: 'sat', layout: { visibility: 'none' } }, map.getLayer('road_one_way_arrow') ? 'road_one_way_arrow' : undefined);
   }
   applyLook();
 }
-const lookNow = () => S.look === 'sat' && !SAT ? 'real' : S.look;
+const lookNow = () => S.look === 'sat' && (!SAT || satOff) ? 'real' : S.look;
 function applyLook() {
   const k = lookNow(), real = k === 'real';
   for (const l of map.getStyle().layers) for (const [re, prop, val] of REAL) if (re.test(l.id)) { try { map.setPaintProperty(l.id, prop, real ? val : base.get(l.id + '|' + prop)); } catch (e) {} }
   if (map.getLayer('building-3d')) map.setLayoutProperty('building-3d', 'visibility', real ? 'visible' : 'none');
   if (map.getLayer('building')) map.setLayerZoomRange('building', 13, real ? 14 : 24);
+  for (const [id, was] of names) for (const [p, v] of was) map.setPaintProperty(id, p, k === 'sat' ? ONPHOTO[p] : v);
+  for (const id of drawn) map.setLayoutProperty(id, 'visibility', k === 'sat' ? 'none' : 'visible');
   if (map.getLayer('sat')) map.setLayoutProperty('sat', 'visibility', k === 'sat' ? 'visible' : 'none');
   map.setLight(real ? { anchor: 'map', position: [1.3, 215, 35], color: '#fff4dc', intensity: .45 } : { anchor: 'viewport', position: [1.15, 210, 30], color: '#ffffff', intensity: .5 });
   map.setSky(k === 'flat' ? undefined : { 'sky-color': '#79b4e6', 'horizon-color': '#e3eef5', 'fog-color': '#dfe6e4', 'sky-horizon-blend': .7, 'horizon-fog-blend': .6, 'fog-ground-blend': .75 });
 }
-map.on('error', e => { if (!online || (e && e.error && /fetch|network|load/i.test(String(e.error.message)))) { const n = $('#net'); n.hidden = false; if (online) n.textContent = 'Map tiles could not load. Check your connection.'; } });
+map.on('error', e => {
+  if (e && e.sourceId === 'sat') {   // free limit reached or key expired: the 3D map takes over until the app is opened again
+    if (online && ++satErr >= 6 && !satOff) { satOff = true; applyLook(); lookBtn(); const n = $('#net'); n.hidden = false; n.textContent = 'Satellite photos are not available right now. Showing the 3D map.'; setTimeout(() => { if (online) n.hidden = true; }, 8000); }
+    return;
+  }
+  if (!online || (e && e.error && /fetch|network|load/i.test(String(e.error.message)))) { const n = $('#net'); n.hidden = false; if (online) n.textContent = 'Map tiles could not load. Check your connection.'; } });
 map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
 
 function drawHazards() {
@@ -478,7 +491,11 @@ function progress(ll, speedMs, heading) {
   }
   const b = heading != null && !isNaN(heading) ? heading : null, flat = lookNow() === 'flat'; leanMe(b);
   // Look ahead from behind the vehicle: it sits low on the screen, with the road in front of it.
-  map.easeTo({ center: ll, offset: [innerWidth >= 900 ? 200 : 0, innerHeight * (flat ? .1 : .16)], bearing: b ?? map.getBearing(), zoom: Math.max(map.getZoom(), flat ? 15.5 : 17), pitch: flat ? 45 : 60, duration: nav.sim ? 250 : 900, easing: t => t });
+  const off = [innerWidth >= 900 ? 200 : 0, innerHeight * (flat ? .1 : .16)], z = Math.max(map.getZoom(), flat ? 15.5 : 17), pitch = flat ? 45 : 60;
+  if (nav.sim) {   // ten small steps a second: an animation restarted that often would never finish on a slow phone
+    const k = .25, b0 = map.getBearing(), turn = b == null ? 0 : ((b - b0 + 540) % 360) - 180;
+    map.easeTo({ center: ll, offset: off, bearing: b0 + turn * k, zoom: map.getZoom() + (z - map.getZoom()) * k, pitch: map.getPitch() + (pitch - map.getPitch()) * k, duration: 0 });
+  } else map.easeTo({ center: ll, offset: off, bearing: b ?? map.getBearing(), zoom: z, pitch, duration: 900, easing: t => t });
 }
 async function offRoute(ll) {
   if (!online) return;
@@ -884,7 +901,10 @@ $('#veh').innerHTML = Object.entries(VEH).map(([k, v]) => `<option value="${k}">
 const vehPic = () => { $('#vehPic').innerHTML = window.RW_VEHICLE[S.veh]; }; vehPic();
 $('#veh').onchange = () => { S.veh = $('#veh').value; saveS(); vehPic(); drawMe(); planRoute(); };
 if (!SAT) $('#sLook option[value=sat]').remove();
-$('#sLook').value = lookNow(); $('#sLook').onchange = () => { S.look = $('#sLook').value; saveS(); if (mapReady) applyLook(); };
+$('#sLook').value = lookNow(); $('#sLook').onchange = () => { setLook($('#sLook').value); };
+function setLook(k) { S.look = k; saveS(); if (k === 'sat') { satOff = false; satErr = 0; } $('#sLook').value = lookNow(); if (mapReady) applyLook(); lookBtn(); }
+function lookBtn() { const s = lookNow() === 'sat'; $('#lookBtn').hidden = !SAT; $('#lookBtn').setAttribute('aria-label', s ? 'Switch to the 3D map' : 'Switch to satellite photos'); $('#lookBtn span').textContent = s ? '3D' : 'Photo'; }
+$('#lookBtn').onclick = () => setLook(lookNow() === 'sat' ? 'real' : 'sat'); lookBtn();
 const bind = [['sVoice', 'voice', 1], ['sAuto', 'auto', 1], ['sSamples', 'samples', 1], ['sKey', 'orsKey', 2], ['sReact', 'react'], ['sDecel', 'decel'], ['sMargin', 'margin'], ['sMin', 'minWarn'], ['sAdv', 'adv']];
 for (const [id, k, t] of bind) {
   const el = $('#' + id); if (t === 1) el.checked = S[k]; else el.value = S[k];

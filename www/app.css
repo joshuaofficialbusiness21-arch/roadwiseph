@@ -41,6 +41,7 @@ h3{font-size:16px;margin:18px 0 6px}
 
 .fabs{position:fixed;right:10px;bottom:calc(46vh + 12px);z-index:4;display:flex;flex-direction:column;gap:10px}
 .fab{width:50px;height:50px;border-radius:50%;border:0;background:var(--bg);box-shadow:0 3px 12px rgba(0,0,0,.25);cursor:pointer;display:grid;place-items:center}
+.fab.look{font-size:13px;font-weight:800}
 .fab.rep{background:var(--yellow);color:#1a1a1a}
 .legend{position:fixed;right:70px;bottom:calc(46vh + 12px);z-index:5;background:var(--bg);border-radius:12px;padding:12px;width:min(300px,calc(100vw - 90px));box-shadow:0 4px 18px rgba(0,0,0,.25);font-size:14px}
 .legend ul{list-style:none;padding:0;margin:8px 0}
