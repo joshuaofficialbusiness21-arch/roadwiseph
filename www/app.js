@@ -246,7 +246,7 @@ async function orsRoute(from, to, avoid) {
   if (hgv) body.options.vehicle_type = S.veh === 'bus' ? 'bus' : 'hgv';
   if (!Object.keys(body.options).length) delete body.options;
   const res = S.orsKey
-    ? await fetch(`https://api.openrouteservice.org/v2/directions/${profile}/geojson`, { method: 'POST', headers: { Authorization: S.orsKey, 'Content-Type': 'application/json', Accept: 'application/json, application/geo+json' }, body: JSON.stringify(body) })
+    ? await fetch(`https://api.heigit.org/openrouteservice/v2/directions/${profile}/geojson`, { method: 'POST', headers: { Authorization: S.orsKey, 'Content-Type': 'application/json', Accept: 'application/json, application/geo+json' }, body: JSON.stringify(body) })
     : await viaServer({ op: 'directions', profile, body });
   if (res.status === 401 || res.status === 403) throw new Error('The OpenRouteService key was refused. Check it in Settings.');
   if (res.status === 503) { serverRoute = false; keyNote(); throw new Error('The routing server is not set up yet. Using the test router.'); }
@@ -657,7 +657,7 @@ async function geocode(q) {
   if (useOrs()) {
     try {
       const r = S.orsKey
-        ? await fetch(`https://api.openrouteservice.org/geocode/search?text=${encodeURIComponent(q)}&boundary.country=PH&size=6&focus.point.lat=${c.lat}&focus.point.lon=${c.lng}`, { headers: { Authorization: S.orsKey } })
+        ? await fetch(`https://api.heigit.org/pelias/v1/search?text=${encodeURIComponent(q)}&boundary.country=PH&size=6&focus.point.lat=${c.lat}&focus.point.lon=${c.lng}`, { headers: { Authorization: S.orsKey } })
         : await viaServer({ op: 'geocode', text: q, lat: c.lat, lng: c.lng });
       if (r.ok) { const out = (await r.json()).features.map(f => ({ name: f.properties.name, sub: f.properties.label, ll: f.geometry.coordinates })); if (out.length) return out; }
       else if (r.status === 503) { serverRoute = false; keyNote(); }
@@ -754,7 +754,7 @@ for (const [id, k, t] of bind) {
   el.addEventListener('change', () => { if (t === 1) S[k] = el.checked; else if (t === 2) S[k] = el.value.trim(); else { const v = parseFloat(el.value); if (isFinite(v)) S[k] = Math.min(+el.max, Math.max(+el.min, v)); el.value = S[k]; } saveS(); renderAD(); keyNote(); if (k === 'samples') { $('#sampleNote').hidden = !S.samples; refresh(); planRoute(); } if (k === 'orsKey') planRoute(); });
 }
 function renderAD() { $('#adTable').innerHTML = [30, 40, 60, 80, 100].map(s => `<tr><td>${s} km/h</td><td>${Math.round(alertDist(s, true))} m</td><td>${Math.round(alertDist(s, false))} m</td></tr>`).join(''); }
-function keyNote() { $('#keyNote').innerHTML = !S.orsKey && useOrs() ? 'Using the RoadWise routing server (OpenRouteService). Closures and floods are sent as areas to avoid, and truck and bus rules apply. You only need your own key if the shared one runs out.' : S.orsKey ?'Using OpenRouteService. Closures and floods are sent as areas to avoid, and truck and bus rules apply.' : 'No key yet: a public test router is used. It can only choose among a few alternatives, ignores truck and bus rules, and must not be used for a public release. Get a free key at <a href="https://openrouteservice.org/dev/#/signup" target="_blank" rel="noopener">openrouteservice.org</a>.'; }
+function keyNote() { $('#keyNote').innerHTML = !S.orsKey && useOrs() ? 'Using the RoadWise routing server (OpenRouteService). Closures and floods are sent as areas to avoid, and truck and bus rules apply. You only need your own key if the shared one runs out.' : S.orsKey ?'Using OpenRouteService. Closures and floods are sent as areas to avoid, and truck and bus rules apply.' : 'No key yet: a public test router is used. It can only choose among a few alternatives, ignores truck and bus rules, and must not be used for a public release. Get a free key at <a href="https://account.heigit.org/signup" target="_blank" rel="noopener">account.heigit.org</a>.'; }
 $('#testVoice').onclick = () => { const v = S.voice; S.voice = true; say('Warning. Road closure ahead. Alternative route available.'); S.voice = v; };
 $('#sampleNote').hidden = !S.samples;
 

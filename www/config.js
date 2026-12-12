@@ -8,7 +8,7 @@ window.RW_CONFIG = {
 
   // true once the "route" Edge Function is deployed with the ORS_KEY secret (see README).
   // Routing and search then use OpenRouteService without each driver needing a key.
-  routeServer: false,
+  routeServer: true,
 
   // Where the privacy policy is published (for example on GitHub Pages). The stores require a public link.
   // Until it is set, the app opens its own copy, privacy.html.
