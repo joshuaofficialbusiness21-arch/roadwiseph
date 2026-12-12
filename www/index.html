@@ -68,6 +68,8 @@
       <div><b id="instT">Install RoadWise PH</b><p class="sm" id="instP"></p>
         <div class="btns"><a class="btn pri" id="instGo" role="button" href="#" hidden>Install app</a><button class="btn" id="instNo" type="button">Not now</button></div></div>
     </section>
+    <div class="places" id="places" role="group" aria-label="Saved places"></div>
+    <div class="box info" id="placeBox" hidden></div>
     <div class="pts">
       <div><span class="dot a"></span><span id="fromTxt">Start: my location</span></div>
       <div><span class="dot b"></span><span id="toTxt">Destination: search or tap the map</span></div>
@@ -121,6 +123,9 @@
     <label class="toggle"><input type="checkbox" id="sVoice"> Spoken alerts</label>
     <label class="toggle"><input type="checkbox" id="sAuto"> Recalculate automatically</label>
     <label class="toggle"><input type="checkbox" id="sSamples"> Show test hazards (not real)</label>
+    <label for="sLang">Voice language</label>
+    <select id="sLang"><option value="tl">Tagalog</option><option value="en">English</option></select>
+    <p class="sm muted" id="langNote"></p>
     <button class="btn" id="testVoice" type="button">Test voice</button>
     <div id="instSet" hidden><h3>Install app</h3><p class="sm">Put RoadWise PH on your home screen so it opens like any other app.</p><div class="btns"><button class="btn" id="instOpen" type="button">Show me how</button></div></div>
     <h3>Community reports</h3>
@@ -142,7 +147,7 @@
     <h3>About the data</h3>
     <p class="sm">Map data © OpenStreetMap contributors, tiles by OpenFreeMap. Official advisories are copied by RoadWise moderators from posts by DPWH, MMDA, LGUs and other agencies, with a link to each post. No agency feed is connected directly. Reports may be wrong or out of date: always follow road signs and traffic officers.</p>
     <h3>Privacy</h3>
-    <p class="sm">Your location stays on this phone. It is sent only with a report you submit, or to check that you are near a report you confirm. Places you search for and your routes go to the map services listed in the privacy policy.</p>
+    <p class="sm">Your location and saved places (Home, Work and others) stay on this phone. Your location is sent only with a report you submit, or to check that you are near a report you confirm. Places you search for and your routes go to the map services listed in the privacy policy.</p>
     <div class="btns"><a class="btn" id="privLink" href="#" target="_blank" rel="noopener">Privacy policy</a><a class="btn" href="terms.html">Terms of use</a><button class="btn" id="delBtn" type="button">Delete my data</button></div>
     <p class="sm" id="delNote" role="status"></p>
     <p class="sm muted" id="verTxt"></p>
@@ -165,6 +170,7 @@
 <script src="vendor/maplibre-gl.js"></script>
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
+<script src="voice.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

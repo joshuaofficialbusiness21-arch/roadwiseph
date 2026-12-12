@@ -108,6 +108,15 @@ ol.steps{padding-left:22px;font-size:14px}ol.steps b{display:block}
   .fabs,.sheet.min~.fabs{bottom:24px}.legend,.sheet.min~.legend{bottom:24px}
 }
 
+/* saved places */
+.places{display:flex;gap:8px;overflow-x:auto;margin:0 -16px 12px;padding:3px 16px;scrollbar-width:none}.places::-webkit-scrollbar{display:none}
+.places button{flex:none;display:flex;align-items:center;gap:8px;min-height:46px;max-width:200px;border-radius:999px;border:1px solid var(--line);background:var(--soft);padding:0 16px 0 12px;font-weight:700;cursor:pointer}
+.places button.unset{background:none;font-weight:600;color:var(--muted)}.places span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.places svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#pErr:empty{display:none}
+.plist{list-style:none;padding:0;margin:6px 0 0}.plist li{display:flex;gap:8px;align-items:center;padding:6px 0}.plist span{flex:1;overflow-wrap:anywhere;font-weight:600}.plist small{display:block;color:var(--muted);font-weight:400}.plist .btn{padding:8px 12px}
+.tp:has(#stopBtn:not([hidden])) :is(.places,#placeBox){display:none}
+
 /* install card (web version only); out of the way while navigating */
 .inst{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}.inst[hidden]{display:none}
 .inst img{border-radius:10px;flex:none}.inst p{margin:4px 0 8px}.inst .btns{margin:0}.inst .btn[hidden]{display:none}

@@ -9,7 +9,7 @@ const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); re
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 
 /* ---------- settings ---------- */
-const S = Object.assign({ voice: true, auto: true, samples: !!(window.RW_CONFIG || {}).testData, react: 2.5, decel: 3.4, margin: 150, minWarn: 200, adv: 1500, orsKey: '', veh: 'car' }, load('rw2-settings', {}));
+const S = Object.assign({ voice: true, lang: 'tl', auto: true, samples: !!(window.RW_CONFIG || {}).testData, react: 2.5, decel: 3.4, margin: 150, minWarn: 200, adv: 1500, orsKey: '', veh: 'car' }, load('rw2-settings', {}));
 const saveS = () => store('rw2-settings', S);
 
 /* ---------- rules (same as the prototype) ---------- */
@@ -117,10 +117,16 @@ const icon = (c, cls = 'ico') => {
 };
 
 /* ---------- voice ---------- */
-function say(t) {
-  $('#live').textContent = t; if (!S.voice) return;
-  if (NATIVE && P.TextToSpeech) { P.TextToSpeech.stop().catch(() => {}).finally(() => P.TextToSpeech.speak({ text: t, lang: 'en-US', rate: 1, volume: 1, category: 'playback' }).catch(() => {})); return; }
-  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'en-PH'; speechSynthesis.speak(u); } catch (e) {}
+const TL = window.RW_VOICE;   // Tagalog wording, voice.js
+let nativeTl = null;          // Android app: whether the phone has a Filipino voice
+const webVoices = () => { try { return speechSynthesis.getVoices() || []; } catch (e) { return []; } };
+// Tagalog needs a Filipino voice on the phone. Without one, English is clearer than an English voice reading Tagalog.
+const tagalog = () => S.lang === 'tl' && (NATIVE ? nativeTl !== false : !webVoices().length || !!TL.pick(webVoices(), 'tl'));
+function say(en, tl) {
+  const fil = !!tl && tagalog(), t = fil ? tl : en;
+  $('#live').lang = fil ? 'fil' : 'en'; $('#live').textContent = t; if (!S.voice) return;
+  if (NATIVE && P.TextToSpeech) { P.TextToSpeech.stop().catch(() => {}).finally(() => P.TextToSpeech.speak({ text: t, lang: fil ? 'fil-PH' : 'en-US', rate: 1, volume: 1, category: 'playback' }).catch(() => {})); return; }
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); const v = TL.pick(webVoices(), fil ? 'tl' : 'en'); u.lang = fil ? 'fil-PH' : 'en-PH'; if (v) { u.voice = v; u.lang = v.lang.replace('_', '-'); } speechSynthesis.speak(u); } catch (e) {}
 }
 function phrase(h, mode) {
   if (h.kind === 'closure' && !h.partial) return 'Warning. Road closure ahead.' + (mode === 'alt' ? ' Alternative route available.' : mode === 'none' ? ' No alternative route found. Follow on-site directions.' : '');
@@ -254,7 +260,7 @@ async function orsRoute(from, to, avoid) {
   if (!res.ok) { if (res.status >= 500) throw new Error('The routing service is not responding.'); return null; }
   const j = await res.json(), f = j.features && j.features[0]; if (!f) return null;
   const coords = f.geometry.coordinates, seg = (f.properties.segments || [])[0] || { steps: [] };
-  const steps = seg.steps.map(s => ({ text: s.instruction, wp: s.way_points[0], type: s.type }));
+  const steps = seg.steps.map(s => ({ text: s.instruction, tl: TL.ors(s), wp: s.way_points[0], type: s.type }));
   return finish({ coords, dist: f.properties.summary.distance, dur: f.properties.summary.duration, steps, src: 'ors' }, avoid);
 }
 function osrmText(s) {
@@ -282,7 +288,7 @@ function osrmNorm(rt) {
   let i0 = 0; rt.legs.forEach((leg, li) => leg.steps.forEach(s => {
     if (li < rt.legs.length - 1 && s.maneuver.type === 'arrive') return;          // via points are not announced
     if (li > 0 && s.maneuver.type === 'depart') return;
-    const n = nearest(coords, s.maneuver.location, i0, Math.min(coords.length - 1, i0 + 3000)); steps.push({ text: osrmText(s), wp: n.i, type: s.maneuver.type }); i0 = n.i;
+    const n = nearest(coords, s.maneuver.location, i0, Math.min(coords.length - 1, i0 + 3000)); steps.push({ text: osrmText(s), tl: TL.osrm(s), wp: n.i, type: s.maneuver.type }); i0 = n.i;
   }));
   return { coords, dist: rt.distance, dur: rt.duration, steps, src: 'osrm' };
 }
@@ -365,7 +371,8 @@ async function startNav() {
   nav.sim = $('#simChk').checked; nav.active = true; nav.said.clear();
   if (!nav.sim) { try { await ensureWatch(); } catch (e) { showAlert({ kind: 'warning' }, 'Location unavailable', e.message + ' You can tick "Simulate drive" to test.'); nav.active = false; return; } }
   const hz = hazardsOn(nav.r);
-  say(hz.length ? `Route started. ${hz.length} road condition${hz.length > 1 ? 's' : ''} reported on your route. You will be warned before each one.` : 'Route started. No road problems reported on your route.');
+  say(hz.length ? `Route started. ${hz.length} road condition${hz.length > 1 ? 's' : ''} reported on your route. You will be warned before each one.` : 'Route started. No road problems reported on your route.',
+    hz.length ? `Simula na ng biyahe. May ${hz.length} naiulat na kondisyon ng kalsada sa ruta mo. Babalaan ka bago ang bawat isa.` : 'Simula na ng biyahe. Walang naiulat na problema sa ruta mo. Ingat sa pagmamaneho.');
   $('#goBtn').hidden = true; $('#stopBtn').hidden = false; $('#sheet').classList.add('min'); $('#grab').setAttribute('aria-expanded', 'false');
   keepAwake(true);
   if (nav.sim) { let t = performance.now(); nav.simT = setInterval(() => { const n2 = performance.now(), dts = (n2 - t) / 1000; t = n2; const sp = 50 / 3.6, d = Math.min(nav.r.dist, nav.prog + sp * dts * 6); const p = pointAt(nav.r, d); setMe(p.ll); progress(p.ll, sp, p.bearing); }, 250); }
@@ -380,23 +387,23 @@ async function keepAwake(on) {
   } catch (e) { wake = null; }
 }
 document.addEventListener('visibilitychange', () => { if (nav.active && document.visibilityState === 'visible') keepAwake(true); });
-function stopNav(msg) {
+function stopNav(msg, tl) {
   nav.active = false; clearInterval(nav.simT); nav.simT = null; keepAwake(false);
   $('#goBtn').hidden = false; $('#stopBtn').hidden = true; $('#turn').hidden = true; $('#sheet').classList.remove('min'); $('#grab').setAttribute('aria-expanded', 'true');
-  if (msg) say(msg); renderRoute();
+  if (msg) say(msg, tl); renderRoute();
 }
 function progress(ll, speedMs, heading) {
   const r = nav.r; if (!r || nav.busy) return;
   const n = nearest(r.coords, ll, Math.max(0, nav.idx - 5), nav.idx + 600);
   if (n.d > 50) { if (++nav.off >= 3) { nav.off = 0; offRoute(ll); } return; }
   nav.off = 0; nav.idx = n.i; nav.prog = Math.max(nav.prog - 20, alongOf(r, n)); nav.speed = speedMs * 3.6;
-  if (r.dist - nav.prog < 30) { stopNav('You have arrived.'); showAlert({ kind: 'passable' }, 'You have arrived', nav.toName); return; }
+  if (r.dist - nav.prog < 30) { stopNav('You have arrived.', 'Nakarating ka na sa destinasyon mo.'); showAlert({ kind: 'passable' }, 'You have arrived', nav.toName); return; }
   // turn instructions
   const step = r.steps.find(s => s.at > nav.prog + 8);
   if (step) {
     const d = step.at - nav.prog;
-    if (d <= 70 && !nav.said.has(step.at + 'n')) { nav.said.add(step.at + 'n'); nav.said.add(step.at + 'f'); say(step.text); }
-    else if (d <= 450 && d > 150 && !nav.said.has(step.at + 'f')) { nav.said.add(step.at + 'f'); say('In ' + spokenDist(d) + ', ' + step.text.charAt(0).toLowerCase() + step.text.slice(1)); }
+    if (d <= 70 && !nav.said.has(step.at + 'n')) { nav.said.add(step.at + 'n'); nav.said.add(step.at + 'f'); say(step.text, step.tl); }
+    else if (d <= 450 && d > 150 && !nav.said.has(step.at + 'f')) { nav.said.add(step.at + 'f'); say('In ' + spokenDist(d) + ', ' + step.text.charAt(0).toLowerCase() + step.text.slice(1), `Pagkalipas ng ${TL.dist(d)}, ${step.tl.charAt(0).toLowerCase() + step.tl.slice(1)}`); }
     $('#turn').hidden = false;
     $('#turn').innerHTML = `<b>${km(d)}</b><span>${esc(step.text)}</span><small>${Math.round(nav.speed)} km/h · ${km(r.dist - nav.prog)} left · arrive ${hm(now() + r.dur * (1 - nav.prog / r.dist) * 1000)}</small>`;
   }
@@ -405,14 +412,14 @@ function progress(ll, speedMs, heading) {
   for (const x of hazardsOn(r, nav.prog)) {
     if (x.d < 0) continue;
     const fin = alertDist(kmh, kmh > 60), adv = Math.max(S.adv, fin * 2), st = status(x.h);
-    if (x.d <= fin && !nav.said.has(x.h.id + 'F')) { nav.said.add(x.h.id + 'F'); nav.said.add(x.h.id + 'A'); const m = phrase(x.h); say(m); showAlert(x.h, m, `${x.h.road || x.h.sub}, ${km(x.d)} ahead. ${LABEL[st]}.`); break; }
-    if (x.d <= adv && !nav.said.has(x.h.id + 'A')) { nav.said.add(x.h.id + 'A'); say('Advance notice. ' + phrase(x.h) + ' In about ' + spokenDist(x.d) + '.'); showAlert(x.h, 'Ahead in ' + km(x.d) + ': ' + KIND[x.h.kind], `${x.h.sub}${x.h.road ? ', ' + x.h.road : ''}. ${LABEL[st]}.`); break; }
+    if (x.d <= fin && !nav.said.has(x.h.id + 'F')) { nav.said.add(x.h.id + 'F'); nav.said.add(x.h.id + 'A'); const m = phrase(x.h); say(m, TL.phrase(x.h)); showAlert(x.h, m, `${x.h.road || x.h.sub}, ${km(x.d)} ahead. ${LABEL[st]}.`); break; }
+    if (x.d <= adv && !nav.said.has(x.h.id + 'A')) { nav.said.add(x.h.id + 'A'); say('Advance notice. ' + phrase(x.h) + ' In about ' + spokenDist(x.d) + '.', `${TL.phrase(x.h)} Mga ${TL.dist(x.d)} pa mula rito.`); showAlert(x.h, 'Ahead in ' + km(x.d) + ': ' + KIND[x.h.kind], `${x.h.sub}${x.h.road ? ', ' + x.h.road : ''}. ${LABEL[st]}.`); break; }
   }
   map.easeTo({ center: ll, bearing: heading != null && !isNaN(heading) ? heading : map.getBearing(), zoom: Math.max(map.getZoom(), 15.5), pitch: 45, duration: 600 });
 }
 async function offRoute(ll) {
   if (!online) return;
-  nav.busy = true; say('Recalculating route.');
+  nav.busy = true; say('Recalculating route.', 'Naghahanap ng bagong ruta.');
   try { const r = await getRoute(ll, nav.to); if (r) { setRoute(r); nav.active = true; } } catch (e) { showAlert({ kind: 'warning' }, 'Could not recalculate', e.message); }
   nav.busy = false;
 }
@@ -436,15 +443,15 @@ async function recalc(reason, x) {
   const curD = nav.r.dist - nav.prog, curT = nav.r.dur * (1 - nav.prog / nav.r.dist);
   if (!alt) {
     steps.push(['Calculate alternative', err || 'No accessible route found.']);
-    if (reason === 'block') { steps.push(['Notify driver', '“' + phrase(h, 'none') + '”']); say(phrase(h, 'none')); showAlert(h, 'Road closure ahead. No alternative route.', 'Stop safely and follow on-site directions or traffic enforcers.'); if (nav.sim) stopNav(); }
+    if (reason === 'block') { steps.push(['Notify driver', '“' + phrase(h, 'none') + '”']); say(phrase(h, 'none'), TL.phrase(h, 'none')); showAlert(h, 'Road closure ahead. No alternative route.', 'Stop safely and follow on-site directions or traffic enforcers.'); if (nav.sim) stopNav(); }
     else steps.push(['Recalculate', 'Keeping the current route.']);
     nav.log = { steps, at: now() }; nav.busy = false; renderRoute(); return;
   }
   steps.push(['Calculate alternative', `${km(alt.dist)}, ${mins(alt.dur)}`]);
   steps.push(['Compare', `Current: ${km(curD)}, ${mins(curT)}${reason === 'block' ? ' (blocked, not allowed)' : ''}. Alternative: ${km(alt.dist)}, ${mins(alt.dur)}.`]);
-  if (reason === 'faster' && alt.dur > curT - 120) { steps.push(['Recalculate', 'The alternative is not faster, so the current route is kept.']); say(phrase(h)); nav.log = { steps, at: now() }; nav.busy = false; renderRoute(); return; }
+  if (reason === 'faster' && alt.dur > curT - 120) { steps.push(['Recalculate', 'The alternative is not faster, so the current route is kept.']); say(phrase(h), TL.phrase(h)); nav.log = { steps, at: now() }; nav.busy = false; renderRoute(); return; }
   const msg = reason === 'block' ? phrase(h, 'alt') : phrase(h, 'reroute');
-  steps.push(['Notify driver', '“' + msg + '”']); say(msg);
+  steps.push(['Notify driver', '“' + msg + '”']); say(msg, TL.phrase(h, reason === 'block' ? 'alt' : 'reroute'));
   if (S.auto) { steps.push(['Recalculate', 'Applied automatically.']); setRoute(alt); nav.active = true; showAlert(h, msg.replace(/^(Warning|Attention)\. /, ''), `New route: ${km(alt.dist)}, ${mins(alt.dur)}.`); }
   else { steps.push(['Recalculate', 'Waiting for your choice.']); nav.pending = alt; drawRoute(); showAlert(h, msg, `Alternative: ${km(alt.dist)}, ${mins(alt.dur)}.`, `<button class="btn pri" data-a="use">Use alternative</button>${reason === 'block' ? '' : '<button class="btn" data-a="keep">Keep route</button>'}`); }
   nav.log = { steps, at: now() }; nav.busy = false; renderRoute();
@@ -646,7 +653,7 @@ $('#delBtn').onclick = async () => {
       const { error } = await sb.rpc('delete_my_data'); if (error) throw new Error(error.message.includes('moderator_account') ? 'This account is a moderator. Ask an admin to remove it first.' : errText(error.message));
       await sb.auth.signOut().catch(() => {});
     }
-    for (const k of ['rw2-reports', 'rw2-queue', 'rw2-cache', 'rw2-settings', 'rw2-sync']) { try { localStorage.removeItem(k); } catch (e) {} }
+    for (const k of ['rw2-reports', 'rw2-queue', 'rw2-cache', 'rw2-settings', 'rw2-sync', 'rw2-places']) { try { localStorage.removeItem(k); } catch (e) {} }
     note.textContent = 'Your data was deleted. The app will restart.';
     setTimeout(() => location.reload(), 1500);
   } catch (e) { note.textContent = 'Not deleted: ' + (e.message || e); btn.disabled = false; btn.textContent = 'Delete my data'; }
@@ -679,14 +686,74 @@ $('#searchForm').addEventListener('submit', async ev => {
   try { const rs = await geocode(q); ul.innerHTML = rs.length ? rs.map((x, i) => `<li><button data-i="${i}">${esc(x.name)}<small>${esc(x.sub)}</small></button></li>`).join('') : '<li><button disabled>No places found in the Philippines.</button></li>'; ul._rs = rs; }
   catch (e) { ul.innerHTML = `<li><button disabled>${esc(e.message)}</button></li>`; }
 });
-$('#results').addEventListener('click', ev => { const b = ev.target.closest('button[data-i]'); if (!b) return; const x = $('#results')._rs[+b.dataset.i]; $('#results').hidden = true; $('#q').value = x.name; setDest(x.ll, x.name); });
+$('#results').addEventListener('click', ev => { const b = ev.target.closest('button[data-i]'); if (!b) return; const x = $('#results')._rs[+b.dataset.i]; $('#results').hidden = true; if (placing) { $('#q').value = ''; savePlace(x.ll, x.name); return; } $('#q').value = x.name; setDest(x.ll, x.name); });
 function setDest(ll, name) { nav.to = ll; nav.toName = name; nav.log = null; nav.pending = null; switchTab('t-route'); $('#sheet').classList.remove('min'); planRoute(); }
+
+/* ---------- saved places: Home, Work and others, kept on this phone only ---------- */
+let places = load('rw2-places', []).filter(p => p && p.id && p.name && Array.isArray(p.ll));
+let placing = null, editing = false;   // placing: { id, name } while the driver is choosing where a place is
+const PI = { home: '<path d="M3 11 12 4l9 7M6 9.5V20h12V9.5"/>', work: '<path d="M4 8h16v11H4zM9 8V5h6v3M4 13h16"/>', place: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.3"/>', add: '<path d="M12 5v14M5 12h14"/>' };
+const pIcon = id => `<svg viewBox="0 0 24 24" aria-hidden="true">${PI[id] || PI.place}</svg>`;
+const placeOf = id => places.find(p => p.id === id), placeLabel = p => p.name || 'new place';
+const others = () => places.filter(p => p.id !== 'home' && p.id !== 'work');
+function renderPlaces() {
+  const fixed = [['home', 'Home'], ['work', 'Work']];
+  $('#places').innerHTML = fixed.map(([id, n]) => `<button type="button" data-id="${id}"${placeOf(id) ? '' : ' class="unset"'}>${pIcon(id)}<span>${placeOf(id) ? n : 'Set ' + n.toLowerCase()}</span></button>`).join('')
+    + others().map(p => `<button type="button" data-id="${esc(p.id)}">${pIcon('')}<span>${esc(p.name)}</span></button>`).join('')
+    + `<button type="button" data-id="+" class="unset">${pIcon('add')}<span>Add place</span></button>` + (places.length ? `<button type="button" data-id="edit" class="unset" aria-expanded="${editing}"><span>${editing ? 'Done' : 'Edit'}</span></button>` : '');
+  const box = $('#placeBox'); box.hidden = !placing && !(editing && places.length);
+  if (placing) {
+    const custom = placing.id !== 'home' && placing.id !== 'work';
+    box.innerHTML = `<b>${custom ? (placeOf(placing.id) ? 'Change place' : 'Add a place') : 'Where is ' + (placing.id === 'home' ? 'home' : 'work') + '?'}</b>`
+      + (custom ? '<label for="pName">Name</label><input type="text" id="pName" maxlength="24" autocomplete="off" placeholder="Example: School, Gym, Lola">' : '')
+      + '<p class="sm">Search for it at the top, or tap it on the map. You can also use:</p><div class="btns"><button class="btn" type="button" data-b="here">Where I am now</button>'
+      + (nav.to ? '<button class="btn" type="button" data-b="dest">My destination</button>' : '') + '<button class="btn" type="button" data-b="cancel">Cancel</button></div><p class="err" id="pErr" role="alert"></p>';
+    if (custom) { $('#pName').value = placing.name; $('#pName').oninput = e => { placing.name = e.target.value.trim(); }; }
+  } else if (!box.hidden) {
+    box.innerHTML = '<b>Saved places</b><ul class="plist">' + places.map(p => `<li><span>${esc(p.name)}<small>${esc(p.sub || '')}</small></span><button class="btn" type="button" data-b="change" data-id="${esc(p.id)}" aria-label="Change ${esc(p.name)}">Change</button><button class="btn" type="button" data-b="remove" data-id="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">Remove</button></li>`).join('') + '</ul>';
+  }
+}
+function startPlacing(id) {
+  const p = placeOf(id); editing = false;
+  placing = { id, name: p ? p.name : id === 'home' ? 'Home' : id === 'work' ? 'Work' : '' };
+  $('#q').placeholder = id === 'home' ? 'Search for your home' : id === 'work' ? 'Search for your work' : 'Search for the place'; renderPlaces();
+}
+function endPlacing() { placing = null; $('#q').placeholder = 'Where to?'; $('#results').hidden = true; renderPlaces(); }
+function savePlace(ll, sub) {
+  const p = { id: placing.id, name: (placing.name || sub.split(',')[0]).slice(0, 24), ll, sub }, i = places.findIndex(x => x.id === p.id);
+  if (i < 0) places.push(p); else places[i] = p;
+  places.sort((a, b) => ['work', 'home'].indexOf(b.id) - ['work', 'home'].indexOf(a.id));
+  store('rw2-places', places); endPlacing(); switchTab('t-route'); $('#sheet').classList.remove('min');
+  $('#live').lang = 'en'; $('#live').textContent = p.name + ' saved.'; map.easeTo({ center: ll, zoom: 15 });
+}
+$('#places').addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b) return; const id = b.dataset.id;
+  if (id === 'edit') { placing = null; editing = !editing; endPlacing(); return; }
+  if (id === '+') { startPlacing('p' + now()); return; }
+  const p = placeOf(id); if (!p) { startPlacing(id); return; }
+  editing = false; endPlacing(); $('#q').value = ''; setDest(p.ll, p.name);
+});
+$('#placeBox').addEventListener('click', async ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.b === 'cancel') endPlacing();
+  if (b.dataset.b === 'dest') savePlace(nav.to, nav.toName);
+  if (b.dataset.b === 'change') startPlacing(b.dataset.id);
+  if (b.dataset.b === 'remove') { places = places.filter(p => p.id !== b.dataset.id); if (!places.length) editing = false; store('rw2-places', places); renderPlaces(); }
+  if (b.dataset.b === 'here') {
+    const want = placing; b.disabled = true; $('#pErr').textContent = 'Getting your location…';
+    try { const ll = await currentLL(); if (placing === want) savePlace(ll, fmtLL(ll)); }
+    catch (e) { if (placing === want) { b.disabled = false; $('#pErr').textContent = 'Could not get your location. ' + e.message; } }
+  }
+});
+renderPlaces();
+
 let repLL = null;
 map.on('click', e => {
   const ll = [e.lngLat.lng, e.lngLat.lat], div = document.createElement('div');
-  div.innerHTML = `<div class="sm">${fmtLL(ll)}</div><button class="btn pri" data-p="to">Go here</button><button class="btn" data-p="from">Start here</button><button class="btn" data-p="rep">Report here</button>`;
+  div.innerHTML = `<div class="sm">${fmtLL(ll)}</div>${placing ? `<button class="btn pri" data-p="place">Save as ${esc(placeLabel(placing))}</button>` : ''}<button class="btn${placing ? '' : ' pri'}" data-p="to">Go here</button><button class="btn" data-p="from">Start here</button><button class="btn" data-p="rep">Report here</button>`;
   const pop = new maplibregl.Popup({ closeButton: true, maxWidth: '240px' }).setLngLat(ll).setDOMContent(div).addTo(map);
   div.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; pop.remove();
+    if (b.dataset.p === 'place') savePlace(ll, 'Pinned place (' + fmtLL(ll) + ')');
     if (b.dataset.p === 'to') setDest(ll, 'Pinned place (' + fmtLL(ll) + ')');
     if (b.dataset.p === 'from') { nav.from = ll; nav.fromName = 'Pinned place'; planRoute(); renderRoute(); }
     if (b.dataset.p === 'rep') setRepLoc(ll, 'Pinned on the map');
@@ -695,7 +762,10 @@ map.on('click', e => {
 $('#locBtn').onclick = async () => { try { const ll = await currentLL(); setMe(ll); map.easeTo({ center: ll, zoom: 15 }); if (nav.from) { nav.from = null; nav.fromName = 'My location'; renderRoute(); } } catch (e) { showAlert({ kind: 'warning' }, 'Location unavailable', e.message); } };
 $('#legendBtn').onclick = () => { const l = $('#legend'); l.hidden = !l.hidden; $('#legendBtn').setAttribute('aria-expanded', String(!l.hidden)); };
 $('#repBtn').onclick = async () => { switchTab('t-rep'); $('#sheet').classList.remove('min'); try { setRepLoc(await currentLL(8000), 'Your GPS location'); } catch (e) { $('#locTxt').textContent = 'Location: GPS unavailable. Tap the map and choose "Report here".'; } };
-$('#goBtn').onclick = startNav;
+$('#goBtn').onclick = () => {
+  if (!NATIVE && S.voice) try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {}   // iPhone only allows speech that begins with a tap
+  startNav();
+};
 $('#stopBtn').onclick = () => stopNav();
 $('#alert').addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; if (b.dataset.a === 'use' && nav.pending) { setRoute(nav.pending); nav.pending = null; nav.active = true; drawRoute(); } if (b.dataset.a === 'keep') { nav.pending = null; drawRoute(); } $('#alert').hidden = true; });
 $('#grab').onclick = () => { const m = $('#sheet').classList.toggle('min'); $('#grab').setAttribute('aria-expanded', String(!m)); };
@@ -756,7 +826,17 @@ for (const [id, k, t] of bind) {
 }
 function renderAD() { $('#adTable').innerHTML = [30, 40, 60, 80, 100].map(s => `<tr><td>${s} km/h</td><td>${Math.round(alertDist(s, true))} m</td><td>${Math.round(alertDist(s, false))} m</td></tr>`).join(''); }
 function keyNote() { $('#keyNote').innerHTML = !S.orsKey && useOrs() ? 'Using the RoadWise routing server (OpenRouteService). Closures and floods are sent as areas to avoid, and truck and bus rules apply. You only need your own key if the shared one runs out.' : S.orsKey ?'Using OpenRouteService. Closures and floods are sent as areas to avoid, and truck and bus rules apply.' : 'No key yet: a public test router is used. It can only choose among a few alternatives, ignores truck and bus rules, and must not be used for a public release. Get a free key at <a href="https://account.heigit.org/signup" target="_blank" rel="noopener">account.heigit.org</a>.'; }
-$('#testVoice').onclick = () => { const v = S.voice; S.voice = true; say('Warning. Road closure ahead. Alternative route available.'); S.voice = v; };
+$('#testVoice').onclick = () => { const v = S.voice; S.voice = true; say('Warning. Road closure ahead. Alternative route available.', TL.phrase({ kind: 'closure' }, 'alt')); S.voice = v; };
+$('#sLang').value = S.lang; $('#sLang').onchange = () => { S.lang = $('#sLang').value; saveS(); langNote(); $('#testVoice').click(); };
+function langNote() {
+  const miss = S.lang === 'tl' && !tagalog(), ios = /iPhone|iPad|Macintosh/.test(navigator.userAgent);
+  $('#langNote').hidden = S.lang !== 'tl';
+  $('#langNote').textContent = !miss ? 'Uses the Filipino voice on your phone, usually a woman. The screen stays in English.'
+    : 'This phone has no Filipino voice yet, so alerts are spoken in English. ' + (ios ? 'Look for a Filipino voice in Settings, Accessibility, Spoken Content (or Read & Speak), Voices.' : 'To add one, open your phone settings, search for Text-to-speech, choose Google, then Install voice data, Filipino. Then reopen this app.');
+}
+if (NATIVE && P.TextToSpeech) P.TextToSpeech.isLanguageSupported({ lang: 'fil-PH' }).then(r => { nativeTl = !!r.supported; langNote(); }).catch(() => {});
+try { speechSynthesis.addEventListener('voiceschanged', langNote); } catch (e) {}
+langNote();
 $('#sampleNote').hidden = !S.samples;
 
 /* ---------- start ---------- */
