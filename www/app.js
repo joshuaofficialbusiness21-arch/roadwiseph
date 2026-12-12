@@ -313,11 +313,14 @@ async function viaServer(payload) {
   const { data: { session } } = await sb.auth.getSession();
   return fetch(`${CFG.supabaseUrl}/functions/v1/route`, { method: 'POST', headers: { Authorization: 'Bearer ' + (session ? session.access_token : CFG.supabaseAnonKey), apikey: CFG.supabaseAnonKey, 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
 }
+// Motorcycles below 400cc are banned from expressways. Both features are needed: "highways" alone still let routes onto the Skyway and SLEX.
+const noXway = () => S.veh === 'moto' && !S.bigBike;
 async function orsRoute(from, to, avoid) {
   const hgv = S.veh === 'truck' || S.veh === 'bus', profile = hgv ? 'driving-hgv' : 'driving-car';
   const body = { coordinates: [from, to], instructions: true, language: 'en', units: 'm', options: {} };
   if (avoid.length) body.options.avoid_polygons = { type: 'MultiPolygon', coordinates: avoid.flatMap(h => hzPts(h).map(p => [circle(p, (h.r || 60) + 20, 12)])) };
   if (hgv) body.options.vehicle_type = S.veh === 'bus' ? 'bus' : 'hgv';
+  if (noXway()) { body.options.avoid_features = ['highways', 'tollways']; body.extra_info = ['waycategory']; }
   if (!Object.keys(body.options).length) delete body.options;
   const res = S.orsKey
     ? await fetch(`https://api.heigit.org/openrouteservice/v2/directions/${profile}/geojson`, { method: 'POST', headers: { Authorization: S.orsKey, 'Content-Type': 'application/json', Accept: 'application/json, application/geo+json' }, body: JSON.stringify(body) })
@@ -327,6 +330,11 @@ async function orsRoute(from, to, avoid) {
   if (res.status === 429) throw new Error('The routing service daily limit was reached. Try again later.');
   if (!res.ok) { if (res.status >= 500) throw new Error('The routing service is not responding.'); return null; }
   const j = await res.json(), f = j.features && j.features[0]; if (!f) return null;
+  if (body.extra_info) {   // check the answer too: bit 1 is expressway, bit 2 is toll road
+    const wc = f.properties.extras && f.properties.extras.waycategory;
+    if (!wc) throw new Error('This route could not be checked for expressways. Try again.');
+    if (wc.values.some(v => v[2] & 3)) return null;
+  }
   const coords = f.geometry.coordinates, seg = (f.properties.segments || [])[0] || { steps: [] };
   const steps = seg.steps.map(s => ({ text: s.instruction, tl: TL.ors(s), wp: s.way_points[0], type: s.type }));
   return finish({ coords, dist: f.properties.summary.distance, dur: f.properties.summary.duration, steps, src: 'ors' }, avoid);
@@ -393,12 +401,20 @@ function finish(r, avoid) {
   r.steps.forEach(s => { s.at = r.cum[Math.min(s.wp, r.cum.length - 1)]; });
   return r;
 }
+const NO_BIKE = 'The motorcycle route service is not responding, so a route without expressways cannot be made right now. Try again in a moment.';
 async function getRoute(from, to, extra = []) {
   if (!online) throw new Error('New routes need an internet connection.');
+  const bike = noXway();
+  if (bike) {   // the test router cannot avoid expressways, so it is never used for these motorcycles
+    serverRoute = true;
+    for (let i = 0; i < 32 && !useOrs() && CFG.routeServer; i++) await new Promise(r => setTimeout(r, 250));   // still signing in
+    if (!useOrs()) throw new Error(NO_BIKE);
+  }
   for (const tier of [0, 1, 2]) {
     const avoid = allH().filter(h => blocks(h, S.veh, tier) || extra.includes(h.id));
     let r;
     if (S.orsKey) r = await orsRoute(from, to, avoid);
+    else if (bike) { try { r = await orsRoute(from, to, avoid); } catch (e) { throw new Error(/limit|checked/.test(e.message) ? e.message : NO_BIKE); } }
     else if (useOrs()) { try { r = await orsRoute(from, to, avoid); } catch (e) { r = await osrmRoute(from, to, avoid); } }   // server down or not set up: fall back to the test router
     else r = await osrmRoute(from, to, avoid);
     if (r) { r.tier = tier; r.avoided = avoid; r.uncFlood = tier === 2 ? hazardsOn(r).filter(x => x.h.kind === 'flood' && !x.h.measured).map(x => x.h) : []; r.unvClosure = tier >= 1 ? hazardsOn(r).filter(x => x.h.kind === 'closure' && !x.h.partial).map(x => x.h) : []; return r; }
@@ -544,13 +560,14 @@ function renderRoute() {
   const el = $('#rsum'), r = nav.r;
   $('#goBtn').disabled = !r || nav.active;
   if (!r) {
-    el.innerHTML = !nav.to ? '' : nav.err === 'none' ? `<div class="box bad"><b>No accessible route for a ${esc(VEH[S.veh])}.</b> Every way there crosses a confirmed closure or an impassable flood. Try again later or another vehicle type.</div>` : nav.err ? `<div class="box bad">${esc(nav.err)}</div>` : '';
+    el.innerHTML = !nav.to ? '' : nav.err === 'none' ? `<div class="box bad"><b>No accessible route for a ${esc(VEH[S.veh])}.</b> ${noXway() ? 'Every way there uses an expressway or toll road, or crosses a confirmed closure or an impassable flood. If you are on an expressway now, leave at the next exit and try again.' : 'Every way there crosses a confirmed closure or an impassable flood. Try again later or another vehicle type.'}</div>` : nav.err ? `<div class="box bad">${esc(nav.err)}</div>` : '';
     $('#rlog').innerHTML = ''; return;
   }
   const remD = r.dist - nav.prog, remT = r.dur * (1 - nav.prog / r.dist);
   let h = `<div class="kpi"><div><b>${mins(remT)}</b><small>travel time</small></div><div><b>${km(remD)}</b><small>distance</small></div><div><b>${hm(now() + remT * 1000)}</b><small>arrival</small></div></div>`;
   if (r.uncFlood.length) h += `<div class="box warn"><b>Flood not verified on this route.</b> No route avoids ${esc(r.uncFlood.map(x => x.road || x.sub).join(', '))}. Its depth is unknown, so it is not confirmed passable. Do not enter flood water you cannot see the bottom of.</div>`;
   if (r.unvClosure.length) h += `<div class="box info">This route passes an unverified closure report (${esc(r.unvClosure.map(x => x.road || x.sub).join(', '))}). Be ready for a detour.</div>`;
+  if (noXway()) h += '<p class="sm muted">Expressways and toll roads are avoided for motorcycles below 400cc. Follow road signs: some other roads also ban motorcycles.</p>';
   if (r.src === 'osrm') h += `<p class="sm muted">Test router in use. It cannot apply truck or bus rules. Add an OpenRouteService key in Settings for full avoidance.</p>`;
   const avoided = r.avoided.filter(a => blocks(a, S.veh, 1));
   if (avoided.length) h += `<h3>Never routed through (closed or impassable for your ${esc(VEH[S.veh])})</h3><ul class="hz">${avoided.map(a => `<li>${icon(a)}<span><b>${esc(a.road || KIND[a.kind])}</b><br><span class="sm muted">${esc(a.sub)}</span></span><span class="bd st-${status(a)}">${LABEL[status(a)]}</span></li>`).join('')}</ul>`;
@@ -899,7 +916,9 @@ $('#rform').addEventListener('submit', async ev => {
 /* ---------- settings ---------- */
 $('#veh').innerHTML = Object.entries(VEH).map(([k, v]) => `<option value="${k}">${v}</option>`).join(''); $('#veh').value = S.veh;
 const vehPic = () => { $('#vehPic').innerHTML = window.RW_VEHICLE[S.veh]; }; vehPic();
-$('#veh').onchange = () => { S.veh = $('#veh').value; saveS(); vehPic(); drawMe(); planRoute(); };
+const bigRow = () => { $('#bigRow').hidden = S.veh !== 'moto'; $('#bigBike').checked = !!S.bigBike; }; bigRow();
+$('#veh').onchange = () => { S.veh = $('#veh').value; saveS(); vehPic(); bigRow(); drawMe(); planRoute(); };
+$('#bigBike').onchange = () => { S.bigBike = $('#bigBike').checked; saveS(); planRoute(); };
 if (!SAT) $('#sLook option[value=sat]').remove();
 $('#sLook').value = lookNow(); $('#sLook').onchange = () => { setLook($('#sLook').value); };
 function setLook(k) { S.look = k; saveS(); if (k === 'sat') { satOff = false; satErr = 0; } $('#sLook').value = lookNow(); if (mapReady) applyLook(); lookBtn(); }
