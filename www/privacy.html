@@ -41,8 +41,8 @@ table{border-collapse:collapse;width:100%;font-size:15px;margin:8px 0}th,td{bord
 <tr><td>An anonymous account ID made by the app. No name, email or phone number.</td><td>The first time the app connects to the community database</td><td>Our database, hosted by Supabase in Singapore</td></tr>
 <tr><td>A road report: category, location, time seen, description, photos, and your report ID (like anon-7F3K) or a display name you chose</td><td>When you submit a report</td><td>Our database. <b>Reports are public</b>: every user of the app sees them.</td></tr>
 <tr><td>Your "still there" or "no longer there" answer</td><td>When you confirm a report</td><td>Our database. Your position at that moment is sent to check that you are within 2 km, and is not stored.</td></tr>
-<tr><td>Your start and destination, and the route area</td><td>When you plan a route</td><td>The routing service: OpenRouteService (HeiGIT, Germany) if a key is set, otherwise the OSRM demo server (Germany)</td></tr>
-<tr><td>What you type in search</td><td>When you search</td><td>Photon (komoot, Germany) and Nominatim (OpenStreetMap Foundation, UK), or OpenRouteService if a key is set</td></tr>
+<tr><td>Your start and destination, and the route area</td><td>When you plan a route</td><td>The routing service: OpenRouteService (HeiGIT, Germany), passed through our Supabase server so no account details go with it; or, if that is unavailable, the OSRM demo server (Germany)</td></tr>
+<tr><td>What you type in search</td><td>When you search</td><td>Photon (komoot, Germany) and Nominatim (OpenStreetMap Foundation, UK), or OpenRouteService through our Supabase server</td></tr>
 <tr><td>The map area you view, and your IP address</td><td>When map images load</td><td>OpenFreeMap</td></tr>
 </tbody>
 </table>

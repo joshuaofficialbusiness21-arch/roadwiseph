@@ -3,8 +3,12 @@
 // The anon key is meant to be public; the database rules in supabase/ protect the data.
 // Leave both empty to run with reports kept on the phone only.
 window.RW_CONFIG = {
-  supabaseUrl: '',
-  supabaseAnonKey: '',
+  supabaseUrl: 'https://hvfbsjwtpfgrclwujqel.supabase.co',
+  supabaseAnonKey: 'sb_publishable_CZY_T68PWE2BRohhxJQjjQ_1q6yDaAy',
+
+  // true once the "route" Edge Function is deployed with the ORS_KEY secret (see README).
+  // Routing and search then use OpenRouteService without each driver needing a key.
+  routeServer: false,
 
   // Where the privacy policy is published (for example on GitHub Pages). The stores require a public link.
   // Until it is set, the app opens its own copy, privacy.html.

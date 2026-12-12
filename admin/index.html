@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>RoadWise PH moderator console</title>
+<link rel="stylesheet" href="../www/vendor/maplibre-gl.css">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<header class="top">
+  <b>RoadWise PH</b><span>Moderator console</span>
+  <span class="sp"></span>
+  <span id="who" class="who"></span>
+  <button class="btn ghost" id="outBtn" hidden>Sign out</button>
+</header>
+
+<main id="signin" class="signin" hidden>
+  <form id="loginForm" class="card">
+    <h1>Sign in</h1>
+    <p class="muted">For RoadWise PH moderators only. Ask an admin to add your account.</p>
+    <label for="email">Email</label><input id="email" type="email" autocomplete="username" required>
+    <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required>
+    <p class="err" id="loginErr" role="alert"></p>
+    <button class="btn pri" type="submit">Sign in</button>
+  </form>
+</main>
+
+<main id="setup" class="signin" hidden>
+  <div class="card"><h1>Not set up</h1><p>Fill in <code>www/config.js</code> with your Supabase project URL and anon key, then reload this page.</p></div>
+</main>
+
+<main id="app" class="app" hidden>
+  <section class="side">
+    <nav class="tabs" role="tablist">
+      <button role="tab" id="t-list" aria-controls="p-list" aria-selected="true">Advisories</button>
+      <button role="tab" id="t-form" aria-controls="p-form" aria-selected="false" tabindex="-1">New advisory</button>
+      <button role="tab" id="t-rev" aria-controls="p-rev" aria-selected="false" tabindex="-1">Review reports</button>
+      <button role="tab" id="t-mods" aria-controls="p-mods" aria-selected="false" tabindex="-1" hidden>Moderators</button>
+    </nav>
+
+    <div class="tp" role="tabpanel" id="p-list" aria-labelledby="t-list">
+      <div class="row2"><label class="tog"><input type="checkbox" id="showEnded"> Include lifted and ended</label><button class="btn" id="reloadBtn">Refresh</button></div>
+      <ul id="advList" class="list"></ul>
+    </div>
+
+    <div class="tp" role="tabpanel" id="p-form" aria-labelledby="t-form" hidden>
+      <form id="advForm" novalidate>
+        <h2 id="formTitle">New advisory</h2>
+        <p class="muted sm">Copy only what the agency published, and link to it. No feed is connected: you are the integration.</p>
+        <fieldset><legend>Source</legend>
+          <div class="g2">
+            <div><label for="f-source">Agency *</label><select id="f-source"><option>DPWH</option><option>MMDA</option><option>LGU</option><option>PAGASA</option><option>NDRRMC</option><option>PNP-HPG</option><option>Other government</option></select></div>
+            <div><label for="f-detail">Office or city</label><input id="f-detail" maxlength="80" placeholder="e.g. Quezon City, DPWH NCR"></div>
+          </div>
+          <label for="f-url">Link to the official post *</label><input id="f-url" type="url" maxlength="500" placeholder="https://">
+          <label for="f-issued">Issued by the agency at *</label><input id="f-issued" type="datetime-local">
+        </fieldset>
+        <fieldset><legend>Condition</legend>
+          <div class="g2">
+            <div><label for="f-kind">Type *</label><select id="f-kind">
+              <option value="closure">Road closure (red)</option><option value="construction">Construction (orange)</option><option value="obstruction">Obstruction (orange)</option>
+              <option value="incident">Incident (blue)</option><option value="flood">Flooding (purple)</option><option value="warning">Road warning (yellow)</option><option value="passable">Verified passable (green)</option></select></div>
+            <div><label for="f-road">Road *</label><input id="f-road" maxlength="120" placeholder="e.g. EDSA northbound, Cubao"></div>
+          </div>
+          <label for="f-sub">Short title *</label><input id="f-sub" maxlength="120" placeholder="e.g. Closed for bridge repair">
+          <label for="f-desc">Details</label><textarea id="f-desc" maxlength="600"></textarea>
+          <label class="tog"><input type="checkbox" id="f-partial"> Partial (some lanes still open)</label>
+          <div><span class="lbl">Applies only to (leave all unticked for every vehicle)</span><div id="f-veh" class="chk"></div></div>
+          <div id="floodBox" class="g2" hidden>
+            <div><label for="f-water">Measured water level (cm)</label><input id="f-water" type="number" min="0" max="500" inputmode="numeric"></div>
+            <div><label for="f-reconf">Must be renewed every (min)</label><input id="f-reconf" type="number" min="15" max="1440" value="60" inputmode="numeric"></div>
+          </div>
+        </fieldset>
+        <fieldset><legend>When</legend>
+          <div class="g2">
+            <div><label for="f-start">Starts</label><input id="f-start" type="datetime-local"></div>
+            <div><label for="f-end">Ends (blank = until lifted)</label><input id="f-end" type="datetime-local"></div>
+          </div>
+        </fieldset>
+        <fieldset><legend>Affected segment *</legend>
+          <p class="sm" id="segTxt">Click along the road on the map, from one end of the affected part to the other.</p>
+          <div class="row2"><button type="button" class="btn" id="undoPt">Undo point</button><button type="button" class="btn" id="clearPt">Clear</button>
+            <label for="f-radius" class="inl">Width each side (m)</label><input id="f-radius" type="number" min="10" max="1000" value="30" class="num"></div>
+        </fieldset>
+        <p class="err" id="formErr" role="alert"></p>
+        <div class="row2"><button class="btn pri" type="submit" id="saveBtn">Publish advisory</button><button type="button" class="btn" id="cancelEdit" hidden>Cancel editing</button></div>
+      </form>
+    </div>
+
+    <div class="tp" role="tabpanel" id="p-rev" aria-labelledby="t-rev" hidden>
+      <div class="chips" id="queues"></div>
+      <ul id="revList" class="list"></ul>
+    </div>
+
+    <div class="tp" role="tabpanel" id="p-mods" aria-labelledby="t-mods" hidden>
+      <form id="modForm" class="card flat">
+        <h2>Add a moderator</h2>
+        <p class="muted sm">Create the account first in Supabase under Authentication &gt; Users, then add its email here.</p>
+        <label for="m-email">Email</label><input id="m-email" type="email" required>
+        <div class="g2"><div><label for="m-name">Name</label><input id="m-name" required maxlength="60"></div><div><label for="m-org">Organization</label><input id="m-org" maxlength="80"></div></div>
+        <label class="tog"><input type="checkbox" id="m-admin"> Admin (can manage moderators)</label>
+        <p class="err" id="modErr" role="alert"></p>
+        <button class="btn pri" type="submit">Add moderator</button>
+      </form>
+      <ul id="modList" class="list"></ul>
+    </div>
+  </section>
+  <section class="mapbox"><div id="map"></div><div class="maphint" id="mapHint" hidden>Click the map to add points to the segment</div></section>
+</main>
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script src="../www/vendor/maplibre-gl.js"></script>
+<script src="../www/vendor/supabase.js"></script>
+<script src="../www/config.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>

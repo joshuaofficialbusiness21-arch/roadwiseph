@@ -231,14 +231,25 @@ function onFix(pos) {
 
 /* ---------- routing ---------- */
 const nav = { from: null, fromName: 'My location', to: null, toName: '', r: null, active: false, sim: false, prog: 0, idx: 0, off: 0, said: new Set(), speed: 0, log: null, pending: null, busy: false, simT: null };
+// The shared OpenRouteService key lives on the server ("route" Edge Function), never in the app.
+// It is used when the database is connected and config.js sets routeServer: true; a key typed in Settings takes priority.
+let serverRoute = true;
+const useOrs = () => !!S.orsKey || (serverRoute && !!CFG.routeServer && !!sb && !!uid && online);
+async function viaServer(payload) {
+  const { data: { session } } = await sb.auth.getSession();
+  return fetch(`${CFG.supabaseUrl}/functions/v1/route`, { method: 'POST', headers: { Authorization: 'Bearer ' + (session ? session.access_token : CFG.supabaseAnonKey), apikey: CFG.supabaseAnonKey, 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+}
 async function orsRoute(from, to, avoid) {
   const hgv = S.veh === 'truck' || S.veh === 'bus', profile = hgv ? 'driving-hgv' : 'driving-car';
   const body = { coordinates: [from, to], instructions: true, language: 'en', units: 'm', options: {} };
   if (avoid.length) body.options.avoid_polygons = { type: 'MultiPolygon', coordinates: avoid.flatMap(h => hzPts(h).map(p => [circle(p, (h.r || 60) + 20, 12)])) };
   if (hgv) body.options.vehicle_type = S.veh === 'bus' ? 'bus' : 'hgv';
   if (!Object.keys(body.options).length) delete body.options;
-  const res = await fetch(`https://api.openrouteservice.org/v2/directions/${profile}/geojson`, { method: 'POST', headers: { Authorization: S.orsKey, 'Content-Type': 'application/json', Accept: 'application/json, application/geo+json' }, body: JSON.stringify(body) });
+  const res = S.orsKey
+    ? await fetch(`https://api.openrouteservice.org/v2/directions/${profile}/geojson`, { method: 'POST', headers: { Authorization: S.orsKey, 'Content-Type': 'application/json', Accept: 'application/json, application/geo+json' }, body: JSON.stringify(body) })
+    : await viaServer({ op: 'directions', profile, body });
   if (res.status === 401 || res.status === 403) throw new Error('The OpenRouteService key was refused. Check it in Settings.');
+  if (res.status === 503) { serverRoute = false; keyNote(); throw new Error('The routing server is not set up yet. Using the test router.'); }
   if (res.status === 429) throw new Error('The routing service daily limit was reached. Try again later.');
   if (!res.ok) { if (res.status >= 500) throw new Error('The routing service is not responding.'); return null; }
   const j = await res.json(), f = j.features && j.features[0]; if (!f) return null;
@@ -312,7 +323,10 @@ async function getRoute(from, to, extra = []) {
   if (!online) throw new Error('New routes need an internet connection.');
   for (const tier of [0, 1, 2]) {
     const avoid = allH().filter(h => blocks(h, S.veh, tier) || extra.includes(h.id));
-    const r = S.orsKey ? await orsRoute(from, to, avoid) : await osrmRoute(from, to, avoid);
+    let r;
+    if (S.orsKey) r = await orsRoute(from, to, avoid);
+    else if (useOrs()) { try { r = await orsRoute(from, to, avoid); } catch (e) { r = await osrmRoute(from, to, avoid); } }   // server down or not set up: fall back to the test router
+    else r = await osrmRoute(from, to, avoid);
     if (r) { r.tier = tier; r.avoided = avoid; r.uncFlood = tier === 2 ? hazardsOn(r).filter(x => x.h.kind === 'flood' && !x.h.measured).map(x => x.h) : []; r.unvClosure = tier >= 1 ? hazardsOn(r).filter(x => x.h.kind === 'closure' && !x.h.partial).map(x => x.h) : []; return r; }
   }
   return null;
@@ -507,6 +521,7 @@ async function cloudInit() {
     sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true } });
     let { data: { session } } = await sb.auth.getSession();
     if (!session) { const { data, error } = await sb.auth.signInAnonymously(); if (error) throw error; session = data.session; }
+    setTimeout(() => { keyNote(); if (CFG.routeServer && nav.to && !nav.active) planRoute(); }, 0);   // switch to the routing server once signed in
     uid = session.user.id;
     sb.channel('reports-live').on('postgres_changes', { event: '*', schema: 'public', table: 'reports' }, p => {
       if (p.eventType === 'DELETE') { remote.delete(p.old.id); }
@@ -639,10 +654,14 @@ $('#delBtn').onclick = async () => {
 /* ---------- search and map taps ---------- */
 async function geocode(q) {
   const c = map.getCenter();
-  if (S.orsKey) {
-    const r = await fetch(`https://api.openrouteservice.org/geocode/search?text=${encodeURIComponent(q)}&boundary.country=PH&size=6&focus.point.lat=${c.lat}&focus.point.lon=${c.lng}`, { headers: { Authorization: S.orsKey } });
-    if (!r.ok) throw new Error('Search failed.');
-    return (await r.json()).features.map(f => ({ name: f.properties.name, sub: f.properties.label, ll: f.geometry.coordinates }));
+  if (useOrs()) {
+    try {
+      const r = S.orsKey
+        ? await fetch(`https://api.openrouteservice.org/geocode/search?text=${encodeURIComponent(q)}&boundary.country=PH&size=6&focus.point.lat=${c.lat}&focus.point.lon=${c.lng}`, { headers: { Authorization: S.orsKey } })
+        : await viaServer({ op: 'geocode', text: q, lat: c.lat, lng: c.lng });
+      if (r.ok) { const out = (await r.json()).features.map(f => ({ name: f.properties.name, sub: f.properties.label, ll: f.geometry.coordinates })); if (out.length) return out; }
+      else if (r.status === 503) { serverRoute = false; keyNote(); }
+    } catch (e) {}   // fall through to the free search services
   }
   try {   // Photon (OpenStreetMap data) handles shop and landmark names well; Nominatim is the fallback
     const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=8&lat=${c.lat}&lon=${c.lng}&bbox=116.9,4.5,126.7,21.2`);
@@ -735,7 +754,7 @@ for (const [id, k, t] of bind) {
   el.addEventListener('change', () => { if (t === 1) S[k] = el.checked; else if (t === 2) S[k] = el.value.trim(); else { const v = parseFloat(el.value); if (isFinite(v)) S[k] = Math.min(+el.max, Math.max(+el.min, v)); el.value = S[k]; } saveS(); renderAD(); keyNote(); if (k === 'samples') { $('#sampleNote').hidden = !S.samples; refresh(); planRoute(); } if (k === 'orsKey') planRoute(); });
 }
 function renderAD() { $('#adTable').innerHTML = [30, 40, 60, 80, 100].map(s => `<tr><td>${s} km/h</td><td>${Math.round(alertDist(s, true))} m</td><td>${Math.round(alertDist(s, false))} m</td></tr>`).join(''); }
-function keyNote() { $('#keyNote').innerHTML = S.orsKey ? 'Using OpenRouteService. Closures and floods are sent as areas to avoid, and truck and bus rules apply.' : 'No key yet: a public test router is used. It can only choose among a few alternatives, ignores truck and bus rules, and must not be used for a public release. Get a free key at <a href="https://openrouteservice.org/dev/#/signup" target="_blank" rel="noopener">openrouteservice.org</a>.'; }
+function keyNote() { $('#keyNote').innerHTML = !S.orsKey && useOrs() ? 'Using the RoadWise routing server (OpenRouteService). Closures and floods are sent as areas to avoid, and truck and bus rules apply. You only need your own key if the shared one runs out.' : S.orsKey ?'Using OpenRouteService. Closures and floods are sent as areas to avoid, and truck and bus rules apply.' : 'No key yet: a public test router is used. It can only choose among a few alternatives, ignores truck and bus rules, and must not be used for a public release. Get a free key at <a href="https://openrouteservice.org/dev/#/signup" target="_blank" rel="noopener">openrouteservice.org</a>.'; }
 $('#testVoice').onclick = () => { const v = S.voice; S.voice = true; say('Warning. Road closure ahead. Alternative route available.'); S.voice = v; };
 $('#sampleNote').hidden = !S.samples;
 
