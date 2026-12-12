@@ -98,7 +98,13 @@ ol.steps{padding-left:22px;font-size:14px}ol.steps b{display:block}
 .adt{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}.adt th,.adt td{text-align:right;padding:5px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}.adt th:first-child,.adt td:first-child{text-align:left}
 .hzm{width:30px;height:30px;cursor:pointer;filter:drop-shadow(0 1px 2px rgba(0,0,0,.4))}
 .hzm.unver{opacity:.85}.hzm.sched{opacity:.6}
-.me{width:22px;height:22px;border-radius:50%;background:#1d5ad1;border:3px solid #fff;box-shadow:0 0 0 6px rgba(29,90,209,.25)}
+.mewrap{width:22px;height:22px;z-index:3;pointer-events:none}
+.me{display:block;width:22px;height:22px;border-radius:50%;background:#1d5ad1;border:3px solid #fff;box-shadow:0 0 0 6px rgba(29,90,209,.25)}
+.mewrap.driving .me{visibility:hidden}
+.veh{position:absolute;left:50%;bottom:4px;transform:translateX(-50%) rotate(var(--lean,0deg));transform-origin:50% 100%;transition:transform .35s ease-out;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))}
+.veh svg{display:block;height:88px;width:auto}.veh.v-car svg{height:74px}.veh.v-suv svg{height:80px}.veh.v-truck svg,.veh.v-bus svg{height:100px}
+.vehrow{display:flex;gap:10px;align-items:center}.vehrow select{flex:1}#vehPic{flex:none;width:46px;height:46px;display:grid;place-items:center}#vehPic svg{max-width:46px;max-height:46px;width:auto;height:46px}
+@media (prefers-reduced-motion:reduce){.veh{transition:none}}
 .maplibregl-popup-content{background:var(--bg);color:var(--ink);border-radius:12px;padding:10px}
 .maplibregl-popup-content .btn{width:100%;margin-top:6px}
 @media(min-width:900px){

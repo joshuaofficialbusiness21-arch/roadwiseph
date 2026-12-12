@@ -75,7 +75,7 @@
       <div><span class="dot b"></span><span id="toTxt">Destination: search or tap the map</span></div>
     </div>
     <label for="veh">Vehicle</label>
-    <select id="veh"></select>
+    <div class="vehrow"><span id="vehPic" aria-hidden="true"></span><select id="veh"></select></div>
     <div class="btns">
       <button class="btn pri" id="goBtn" disabled>Start navigation</button>
       <button class="btn" id="stopBtn" hidden>End</button>
@@ -123,6 +123,8 @@
     <label class="toggle"><input type="checkbox" id="sVoice"> Spoken alerts</label>
     <label class="toggle"><input type="checkbox" id="sAuto"> Recalculate automatically</label>
     <label class="toggle"><input type="checkbox" id="sSamples"> Show test hazards (not real)</label>
+    <label for="sLook">Map look</label>
+    <select id="sLook"><option value="real">Real (3D buildings, natural colours)</option><option value="sat">Satellite photo</option><option value="flat">Simple (lighter for older phones)</option></select>
     <label for="sLang">Voice language</label>
     <select id="sLang"><option value="tl">Tagalog</option><option value="en">English</option></select>
     <p class="sm muted" id="langNote"></p>
@@ -171,6 +173,7 @@
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
 <script src="voice.js"></script>
+<script src="vehicles.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

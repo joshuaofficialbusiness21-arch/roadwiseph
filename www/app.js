@@ -9,7 +9,7 @@ const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); re
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 
 /* ---------- settings ---------- */
-const S = Object.assign({ voice: true, lang: 'tl', auto: true, samples: !!(window.RW_CONFIG || {}).testData, react: 2.5, decel: 3.4, margin: 150, minWarn: 200, adv: 1500, orsKey: '', veh: 'car' }, load('rw2-settings', {}));
+const S = Object.assign({ voice: true, lang: 'tl', look: 'real', auto: true, samples: !!(window.RW_CONFIG || {}).testData, react: 2.5, decel: 3.4, margin: 150, minWarn: 200, adv: 1500, orsKey: '', veh: 'car' }, load('rw2-settings', {}));
 const saveS = () => store('rw2-settings', S);
 
 /* ---------- rules (same as the prototype) ---------- */
@@ -158,10 +158,12 @@ else { addEventListener('online', () => setOnline(true)); addEventListener('offl
 if (online) store('rw2-sync', now());
 
 /* ---------- map ---------- */
+const CFG0 = window.RW_CONFIG || {};
 const map = new maplibregl.Map({ container: 'map', style: 'https://tiles.openfreemap.org/styles/liberty', center: [121.03, 14.59], zoom: 11.6, attributionControl: { compact: true } });
 let mapReady = false, markers = [], meMarker = null;
 const EMPTY = { type: 'FeatureCollection', features: [] };
 map.on('load', () => {
+  initLook();
   map.addSource('hz', { type: 'geojson', data: EMPTY });
   map.addLayer({ id: 'hz-fill', type: 'fill', source: 'hz', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.22 } });
   map.addLayer({ id: 'hz-firm', type: 'line', source: 'hz', filter: ['==', ['get', 'firm'], true], paint: { 'line-color': ['get', 'color'], 'line-width': 3 } });
@@ -169,13 +171,46 @@ map.on('load', () => {
   map.addSource('hzseg', { type: 'geojson', data: EMPTY });
   map.addLayer({ id: 'hz-seg-case', type: 'line', source: 'hzseg', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 12, 'line-opacity': .9 } });
   map.addLayer({ id: 'hz-seg', type: 'line', source: 'hzseg', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 8, 'line-opacity': ['case', ['get', 'firm'], 1, .55] } });
+  const under = map.getLayer('building-3d') ? 'building-3d' : undefined;   // the route lies on the road, with the see-through buildings and road names over it
   map.addSource('alt', { type: 'geojson', data: EMPTY });
-  map.addLayer({ id: 'alt', type: 'line', source: 'alt', layout: { 'line-cap': 'round' }, paint: { 'line-color': '#555b66', 'line-width': 5, 'line-dasharray': [1.5, 1.5], 'line-opacity': .7 } });
+  map.addLayer({ id: 'alt', type: 'line', source: 'alt', layout: { 'line-cap': 'round' }, paint: { 'line-color': '#555b66', 'line-width': 5, 'line-dasharray': [1.5, 1.5], 'line-opacity': .7 } }, under);
   map.addSource('route', { type: 'geojson', data: EMPTY });
-  map.addLayer({ id: 'route-case', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#0b2a66', 'line-width': 11 } });
-  map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#2f6fe4', 'line-width': 6 } });
+  map.addLayer({ id: 'route-case', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#0b2a66', 'line-width': 11 } }, under);
+  map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#2f6fe4', 'line-width': 6 } }, under);
   mapReady = true; drawHazards(); drawRoute();
 });
+
+/* ---------- map look: real (3D, natural colours), simple, or satellite photo ---------- */
+const SAT = !!CFG0.satelliteKey, base = new Map();   // base: the style's own colours, to go back to "simple"
+const REAL = [   // [layer id, paint property, value]: asphalt roads, trees and grass, concrete, water
+  [/^background$/, 'background-color', '#d8d3c6'], [/^landuse_residential$/, 'fill-color', '#d3cdbf'], [/^(park|landcover_grass|landuse_cemetery)$/, 'fill-color', '#8fb56a'], [/^landcover_wood$/, 'fill-color', '#5f8f4a'],
+  [/^landcover_wood$/, 'fill-opacity', .85], [/^(park|landcover_grass)$/, 'fill-opacity', .9], [/^landcover_wetland$/, 'fill-opacity', .5], [/^landuse_(pitch|track)$/, 'fill-color', '#79a85a'], [/^landcover_sand$/, 'fill-color', '#e3d3a4'],
+  [/^water$/, 'fill-color', '#4f8fae'], [/^waterway_(river|other|tunnel)$/, 'line-color', '#4f8fae'], [/^aeroway_fill$/, 'fill-color', '#b9b9b4'],
+  [/^(road|bridge|tunnel)_.*_casing$/, 'line-color', '#efece2'], [/^(road|bridge|tunnel)_motorway(_link)?$/, 'line-color', '#53575e'], [/^(road|bridge|tunnel)_(trunk_primary|link)$/, 'line-color', '#5f636a'],
+  [/^(road|bridge|tunnel)_secondary_tertiary$/, 'line-color', '#6b6f76'], [/^(road|bridge|tunnel)_(minor|street|service_track)$/, 'line-color', '#82868c'],
+  [/^building$/, 'fill-color', '#c9b9a3'], [/^building-3d$/, 'fill-extrusion-opacity', .9], [/^building-3d$/, 'fill-extrusion-vertical-gradient', true],
+  // Walls and roofs vary from house to house, as they do on a real street; towers are glass and pale concrete.
+  [/^building-3d$/, 'fill-extrusion-color', ['case', ['>', ['coalesce', ['get', 'render_height'], 0], 45], ['match', ['%', ['to-number', ['id'], 0], 3], 0, '#9db4c4', 1, '#c4ccd1', '#d9d6cd'],
+    ['match', ['%', ['to-number', ['id'], 0], 7], 1, '#b4674a', 2, '#c9cdd0', 3, '#e4dccb', 4, '#9aa5ab', 5, '#c79a72', 6, '#d8c7a8', ['step', ['coalesce', ['get', 'render_height'], 0], '#d9cfbd', 7, '#cfc8ba', 12, '#c3c5c3']]]]
+];
+function initLook() {
+  for (const l of map.getStyle().layers) for (const [re, prop] of REAL) if (re.test(l.id)) { const v = map.getPaintProperty(l.id, prop); base.set(l.id + '|' + prop, v); }
+  if (SAT) {
+    map.addSource('sat', { type: 'raster', tileSize: 256, maxzoom: 19, tiles: ['https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token=' + encodeURIComponent(CFG0.satelliteKey)], attribution: 'Powered by Esri | Esri, Vantor, Earthstar Geographics, and the GIS User Community' });
+    map.addLayer({ id: 'sat', type: 'raster', source: 'sat', layout: { visibility: 'none' } }, map.getLayer('road_one_way_arrow') ? 'road_one_way_arrow' : undefined);
+  }
+  applyLook();
+}
+const lookNow = () => S.look === 'sat' && !SAT ? 'real' : S.look;
+function applyLook() {
+  const k = lookNow(), real = k === 'real';
+  for (const l of map.getStyle().layers) for (const [re, prop, val] of REAL) if (re.test(l.id)) { try { map.setPaintProperty(l.id, prop, real ? val : base.get(l.id + '|' + prop)); } catch (e) {} }
+  if (map.getLayer('building-3d')) map.setLayoutProperty('building-3d', 'visibility', real ? 'visible' : 'none');
+  if (map.getLayer('building')) map.setLayerZoomRange('building', 13, real ? 14 : 24);
+  if (map.getLayer('sat')) map.setLayoutProperty('sat', 'visibility', k === 'sat' ? 'visible' : 'none');
+  map.setLight(real ? { anchor: 'map', position: [1.3, 215, 35], color: '#fff4dc', intensity: .45 } : { anchor: 'viewport', position: [1.15, 210, 30], color: '#ffffff', intensity: .5 });
+  map.setSky(k === 'flat' ? undefined : { 'sky-color': '#79b4e6', 'horizon-color': '#e3eef5', 'fog-color': '#dfe6e4', 'sky-horizon-blend': .7, 'horizon-fog-blend': .6, 'fog-ground-blend': .75 });
+}
 map.on('error', e => { if (!online || (e && e.error && /fetch|network|load/i.test(String(e.error.message)))) { const n = $('#net'); n.hidden = false; if (online) n.textContent = 'Map tiles could not load. Check your connection.'; } });
 map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
 
@@ -201,8 +236,28 @@ function drawRoute() {
   map.getSource('alt').setData(nav.pending ? { type: 'Feature', geometry: { type: 'LineString', coordinates: nav.pending.coords } } : EMPTY);
 }
 function setMe(ll) {
-  if (!meMarker) { const el = document.createElement('div'); el.className = 'me'; el.setAttribute('aria-label', 'Your position'); meMarker = new maplibregl.Marker({ element: el }).setLngLat(ll).addTo(map); }
-  else meMarker.setLngLat(ll);
+  if (!meMarker) { const el = document.createElement('div'); el.className = 'mewrap'; el.setAttribute('role', 'img'); el.innerHTML = '<i class="me"></i><span class="veh"></span>'; meMarker = new maplibregl.Marker({ element: el }).setLngLat(ll).addTo(map); meLL = ll; drawMe(); return; }
+  glide(ll);
+}
+// While navigating, the dot becomes the chosen vehicle seen from behind; the map turns so that "up" is always ahead.
+let meLL = null, gl = 0, lastB = null;
+function drawMe() {
+  if (!meMarker) return;
+  const el = meMarker.getElement(), on = nav.active, key = on ? S.veh : '';
+  el.setAttribute('aria-label', on ? 'You, driving: ' + VEH[S.veh] : 'Your position'); el.classList.toggle('driving', on);
+  if (el.dataset.v !== key) { el.dataset.v = key; el.lastChild.innerHTML = on ? window.RW_VEHICLE[S.veh] : ''; el.lastChild.className = 'veh v-' + S.veh; lastB = null; }
+}
+function leanMe(b) {   // a motorcycle leans into a turn
+  if (!meMarker || b == null || isNaN(b)) return;
+  const d = lastB == null ? 0 : ((b - lastB + 540) % 360) - 180; lastB = b;
+  if (S.veh === 'moto') meMarker.getElement().lastChild.style.setProperty('--lean', Math.max(-16, Math.min(16, d * (nav.sim ? 1.2 : .5))).toFixed(1) + 'deg');
+}
+// GPS arrives about once a second: slide between fixes instead of jumping.
+function glide(to) {
+  cancelAnimationFrame(gl); const a = meLL || to, ms = nav.active && !nav.sim && hav(a, to) < 200 ? 900 : 0, t0 = performance.now();
+  if (!ms) { meLL = to; meMarker.setLngLat(to); return; }
+  const f = t => { const k = Math.min(1, Math.max(0, (t - t0) / ms)); meLL = [a[0] + (to[0] - a[0]) * k, a[1] + (to[1] - a[1]) * k]; meMarker.setLngLat(meLL); if (k < 1) gl = requestAnimationFrame(f); };
+  gl = requestAnimationFrame(f);
 }
 
 /* ---------- location ---------- */
@@ -350,32 +405,38 @@ function hazardsOn(r, prog = 0) {
 }
 function setRoute(r) { nav.r = r; nav.prog = 0; nav.idx = 0; nav.off = 0; nav.said.clear(); drawRoute(); renderRoute(); }
 
+let planNo = 0;   // only the newest request may change the route; a slow older answer is ignored
 async function planRoute() {
+  const no = ++planNo, driving = nav.active;
   $('#goBtn').disabled = true;
   if (!nav.to) return renderRoute();
   $('#rsum').innerHTML = '<p class="muted">Finding a route that avoids closures…</p>';
   try {
-    const from = nav.from || await currentLL();
+    const from = driving && nav.r ? (nav.sim ? pointAt(nav.r, nav.prog).ll : lastFix ? lastFix.ll : nav.start) : nav.from || await currentLL();
+    if (no !== planNo) return;
     nav.start = from;
     const r = await getRoute(from, nav.to);
+    if (no !== planNo) return;
+    if (!r && nav.active) stopNav();
     nav.err = r ? null : 'none';
     setRoute(r);
-    if (r) { const b = r.coords.reduce((bb, c) => bb.extend(c), new maplibregl.LngLatBounds(r.coords[0], r.coords[0])); map.fitBounds(b, { padding: fitPad() }); }
-  } catch (e) { nav.err = e.message; setRoute(null); }
+    if (r && !nav.active) { const b = r.coords.reduce((bb, c) => bb.extend(c), new maplibregl.LngLatBounds(r.coords[0], r.coords[0])); map.fitBounds(b, { padding: fitPad() }); }
+  } catch (e) { if (no !== planNo) return; if (nav.active) stopNav(); nav.err = e.message; setRoute(null); }
 }
 const fitPad = () => innerWidth >= 900 ? { top: 90, bottom: 40, left: 440, right: 80 } : { top: 90, bottom: innerHeight * 0.48, left: 40, right: 70 };
 
 /* ---------- navigation loop ---------- */
 async function startNav() {
   if (!nav.r) return;
+  planNo++;
   nav.sim = $('#simChk').checked; nav.active = true; nav.said.clear();
   if (!nav.sim) { try { await ensureWatch(); } catch (e) { showAlert({ kind: 'warning' }, 'Location unavailable', e.message + ' You can tick "Simulate drive" to test.'); nav.active = false; return; } }
   const hz = hazardsOn(nav.r);
   say(hz.length ? `Route started. ${hz.length} road condition${hz.length > 1 ? 's' : ''} reported on your route. You will be warned before each one.` : 'Route started. No road problems reported on your route.',
     hz.length ? `Simula na ng biyahe. May ${hz.length} naiulat na kondisyon ng kalsada sa ruta mo. Babalaan ka bago ang bawat isa.` : 'Simula na ng biyahe. Walang naiulat na problema sa ruta mo. Ingat sa pagmamaneho.');
   $('#goBtn').hidden = true; $('#stopBtn').hidden = false; $('#sheet').classList.add('min'); $('#grab').setAttribute('aria-expanded', 'false');
-  keepAwake(true);
-  if (nav.sim) { let t = performance.now(); nav.simT = setInterval(() => { const n2 = performance.now(), dts = (n2 - t) / 1000; t = n2; const sp = 50 / 3.6, d = Math.min(nav.r.dist, nav.prog + sp * dts * 6); const p = pointAt(nav.r, d); setMe(p.ll); progress(p.ll, sp, p.bearing); }, 250); }
+  keepAwake(true); drawMe();
+  if (nav.sim) { let t = performance.now(); nav.simT = setInterval(() => { const n2 = performance.now(), dts = (n2 - t) / 1000; t = n2; const sp = 50 / 3.6, d = Math.min(nav.r.dist, nav.prog + sp * dts * 6); const p = pointAt(nav.r, d); setMe(p.ll); progress(p.ll, sp, p.bearing); }, 100); }
 }
 // Keep the screen on while navigating: the phone stops sending GPS to a locked screen.
 let wake = null;
@@ -388,7 +449,7 @@ async function keepAwake(on) {
 }
 document.addEventListener('visibilitychange', () => { if (nav.active && document.visibilityState === 'visible') keepAwake(true); });
 function stopNav(msg, tl) {
-  nav.active = false; clearInterval(nav.simT); nav.simT = null; keepAwake(false);
+  nav.active = false; clearInterval(nav.simT); nav.simT = null; keepAwake(false); drawMe(); map.easeTo({ pitch: 0, bearing: 0, duration: 800 });
   $('#goBtn').hidden = false; $('#stopBtn').hidden = true; $('#turn').hidden = true; $('#sheet').classList.remove('min'); $('#grab').setAttribute('aria-expanded', 'true');
   if (msg) say(msg, tl); renderRoute();
 }
@@ -415,7 +476,9 @@ function progress(ll, speedMs, heading) {
     if (x.d <= fin && !nav.said.has(x.h.id + 'F')) { nav.said.add(x.h.id + 'F'); nav.said.add(x.h.id + 'A'); const m = phrase(x.h); say(m, TL.phrase(x.h)); showAlert(x.h, m, `${x.h.road || x.h.sub}, ${km(x.d)} ahead. ${LABEL[st]}.`); break; }
     if (x.d <= adv && !nav.said.has(x.h.id + 'A')) { nav.said.add(x.h.id + 'A'); say('Advance notice. ' + phrase(x.h) + ' In about ' + spokenDist(x.d) + '.', `${TL.phrase(x.h)} Mga ${TL.dist(x.d)} pa mula rito.`); showAlert(x.h, 'Ahead in ' + km(x.d) + ': ' + KIND[x.h.kind], `${x.h.sub}${x.h.road ? ', ' + x.h.road : ''}. ${LABEL[st]}.`); break; }
   }
-  map.easeTo({ center: ll, bearing: heading != null && !isNaN(heading) ? heading : map.getBearing(), zoom: Math.max(map.getZoom(), 15.5), pitch: 45, duration: 600 });
+  const b = heading != null && !isNaN(heading) ? heading : null, flat = lookNow() === 'flat'; leanMe(b);
+  // Look ahead from behind the vehicle: it sits low on the screen, with the road in front of it.
+  map.easeTo({ center: ll, offset: [innerWidth >= 900 ? 200 : 0, innerHeight * (flat ? .1 : .16)], bearing: b ?? map.getBearing(), zoom: Math.max(map.getZoom(), flat ? 15.5 : 17), pitch: flat ? 45 : 60, duration: nav.sim ? 250 : 900, easing: t => t });
 }
 async function offRoute(ll) {
   if (!online) return;
@@ -818,7 +881,10 @@ $('#rform').addEventListener('submit', async ev => {
 
 /* ---------- settings ---------- */
 $('#veh').innerHTML = Object.entries(VEH).map(([k, v]) => `<option value="${k}">${v}</option>`).join(''); $('#veh').value = S.veh;
-$('#veh').onchange = () => { S.veh = $('#veh').value; saveS(); planRoute(); };
+const vehPic = () => { $('#vehPic').innerHTML = window.RW_VEHICLE[S.veh]; }; vehPic();
+$('#veh').onchange = () => { S.veh = $('#veh').value; saveS(); vehPic(); drawMe(); planRoute(); };
+if (!SAT) $('#sLook option[value=sat]').remove();
+$('#sLook').value = lookNow(); $('#sLook').onchange = () => { S.look = $('#sLook').value; saveS(); if (mapReady) applyLook(); };
 const bind = [['sVoice', 'voice', 1], ['sAuto', 'auto', 1], ['sSamples', 'samples', 1], ['sKey', 'orsKey', 2], ['sReact', 'react'], ['sDecel', 'decel'], ['sMargin', 'margin'], ['sMin', 'minWarn'], ['sAdv', 'adv']];
 for (const [id, k, t] of bind) {
   const el = $('#' + id); if (t === 1) el.checked = S[k]; else el.value = S[k];

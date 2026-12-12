@@ -14,6 +14,10 @@ window.RW_CONFIG = {
   // Until it is set, the app opens its own copy, privacy.html.
   privacyUrl: 'https://joshuaofficialbusiness21-arch.github.io/roadwiseph/',
 
+  // Satellite photos (Esri World Imagery): paste an ArcGIS Location Platform API key here to show the option in Settings.
+  // The key is visible to anyone, so restrict it to this website in the ArcGIS dashboard.
+  satelliteKey: '',
+
   // Show the made-up test hazards on first start. Must be false in a store build.
   testData: false,
 
