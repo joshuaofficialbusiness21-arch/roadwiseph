@@ -26,7 +26,7 @@ async function start() {
   const { data, error } = await sb.from('moderators').select('display_name, organization, is_admin').eq('user_id', session.user.id).maybeSingle();
   if (error || !data) { await sb.auth.signOut(); return showLogin('This account is not a moderator. Ask an admin to add it.'); }
   me = Object.assign({ id: session.user.id, email: session.user.email }, data);
-  $('#who').textContent = `${me.display_name}${me.organization ? ' Â· ' + me.organization : ''}${me.is_admin ? ' Â· admin' : ''}`;
+  $('#who').textContent = `${me.display_name}${me.organization ? ' · ' + me.organization : ''}${me.is_admin ? ' · admin' : ''}`;
   $('#outBtn').hidden = false; $('#signin').hidden = true; $('#app').hidden = false; $('#t-mods').hidden = !me.is_admin;
   initMap(); loadAdvs(); loadReports(); if (me.is_admin) loadMods();
 }
@@ -83,10 +83,10 @@ async function loadAdvs() {
 $('#showEnded').onchange = loadAdvs; $('#reloadBtn').onclick = () => { loadAdvs(); loadReports(); };
 function renderAdvs() {
   $('#advList').innerHTML = advs.length ? advs.map(a => `<li class="it" style="--c:${HEX[a.kind]}" data-id="${esc(a.id)}">
-    <h3>${esc(a.sub)}</h3><div class="meta">${esc(KIND[a.kind])} Â· ${esc(a.road)}</div>
+    <h3>${esc(a.sub)}</h3><div class="meta">${esc(KIND[a.kind])} · ${esc(a.road)}</div>
     <div><span class="bd${a.status === 'official' ? ' on' : ''}">${esc(STATUS[a.status] || a.status)}</span>${a.partial ? '<span class="bd">Partial</span>' : ''}${a.vehicles ? `<span class="bd">${esc(a.vehicles.map(v => VEH[v]).join(', '))} only</span>` : ''}</div>
-    <div class="meta">${esc(a.source)}${a.source_detail ? ' Â· ' + esc(a.source_detail) : ''} Â· issued ${esc(dt(a.issued_at))} Â· <a href="${esc(a.source_url)}" target="_blank" rel="noopener">official post</a></div>
-    <div class="meta">${a.starts_at ? 'From ' + esc(dt(a.starts_at)) + ' ' : ''}${a.ends_at ? 'until ' + esc(dt(a.ends_at)) : 'until lifted'}${a.water_level_cm != null ? ` Â· water ${a.water_level_cm} cm, checked ${esc(dt(a.last_verified_at))}, renew every ${a.reconfirm_minutes} min` : ''}</div>
+    <div class="meta">${esc(a.source)}${a.source_detail ? ' · ' + esc(a.source_detail) : ''} · issued ${esc(dt(a.issued_at))} · <a href="${esc(a.source_url)}" target="_blank" rel="noopener">official post</a></div>
+    <div class="meta">${a.starts_at ? 'From ' + esc(dt(a.starts_at)) + ' ' : ''}${a.ends_at ? 'until ' + esc(dt(a.ends_at)) : 'until lifted'}${a.water_level_cm != null ? ` · water ${a.water_level_cm} cm, checked ${esc(dt(a.last_verified_at))}, renew every ${a.reconfirm_minutes} min` : ''}</div>
     <div class="meta">Last change ${esc(dt(a.updated_at))}${a.changed_by ? ' by ' + esc(a.changed_by) : ''}</div>
     <div class="row2"><button class="btn" data-a="show">Show</button>${a.status === 'official' || a.status === 'scheduled' || a.status === 'expired' && !a.lifted_at ? `<button class="btn" data-a="edit">Edit</button>${a.reconfirm_minutes ? '<button class="btn" data-a="verify">Renew reading</button>' : ''}<button class="btn warn" data-a="lift">Lift</button>` : ''}</div></li>`).join('') : '<li class="muted">No advisories yet. Use "New advisory" to publish one from an official post.</li>';
 }
@@ -159,9 +159,9 @@ async function loadReports() {
   if (error) { $('#revList').innerHTML = `<li class="err">${esc(errText(error.message))}</li>`; return; }
   reports = data;
   $('#revList').innerHTML = data.length ? data.map(r => `<li class="it" style="--c:${HEX[r.kind]}" data-id="${esc(r.id)}">
-    <h3>${esc(r.sub)}</h3><div class="meta">${esc(KIND[r.kind])} Â· ${r.lat.toFixed(5)}, ${r.lng.toFixed(5)} Â· seen ${esc(dt(r.observed_at))}</div>
-    <div><span class="bd">${esc(STATUS[r.status] || r.status)}</span>${r.hidden ? '<span class="bd on">Hidden</span>' : ''}<span class="bd">${r.confirms} yes Â· ${r.denies} no</span></div>
-    <div class="meta">By ${esc(r.reporter_label)} Â· ${r.reporter_reports_24h} report${r.reporter_reports_24h === 1 ? '' : 's'} from this account in 24 h</div>
+    <h3>${esc(r.sub)}</h3><div class="meta">${esc(KIND[r.kind])} · ${r.lat.toFixed(5)}, ${r.lng.toFixed(5)} · seen ${esc(dt(r.observed_at))}</div>
+    <div><span class="bd">${esc(STATUS[r.status] || r.status)}</span>${r.hidden ? '<span class="bd on">Hidden</span>' : ''}<span class="bd">${r.confirms} yes · ${r.denies} no</span></div>
+    <div class="meta">By ${esc(r.reporter_label)} · ${r.reporter_reports_24h} report${r.reporter_reports_24h === 1 ? '' : 's'} from this account in 24 h</div>
     ${r.description ? `<p>${esc(r.description)}</p>` : ''}
     ${r.photos && r.photos.length ? `<div class="photos">${r.photos.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Report photo"></a>`).join('')}</div>` : ''}
     <div class="row2"><button class="btn" data-a="show">Show</button>${r.hidden ? '<button class="btn" data-a="unhide">Unhide</button>' : `<button class="btn warn" data-a="hide">Hide</button>${r.kind === 'correction' ? '<button class="btn" data-a="dismiss_correction">Done, close</button>' : ''}<button class="btn" data-a="promote">Make official advisory</button>`}</div>
@@ -185,7 +185,7 @@ $('#revList').addEventListener('click', async ev => {
 async function loadMods() {
   const { data, error } = await sb.rpc('list_moderators'); if (error) return;
   $('#modList').innerHTML = data.map(m => `<li class="it" data-id="${esc(m.user_id)}"><h3>${esc(m.display_name)}${m.is_admin ? ' <span class="bd on">Admin</span>' : ''}</h3>
-    <div class="meta">${esc(m.email)}${m.organization ? ' Â· ' + esc(m.organization) : ''} Â· since ${esc(dt(m.added_at))}</div>
+    <div class="meta">${esc(m.email)}${m.organization ? ' · ' + esc(m.organization) : ''} · since ${esc(dt(m.added_at))}</div>
     ${m.user_id === me.id ? '' : '<div class="row2"><button class="btn warn" data-a="rm">Remove</button></div>'}</li>`).join('');
 }
 $('#modForm').addEventListener('submit', async ev => {
